@@ -1,6 +1,6 @@
 # Status
 
-Spec version 0.2.0 · Revision date 2026-11-20. The app is a decode benchmark only (v0.0.1); no converter exists yet.
+Spec version 0.3.0 · Revision date 2026-11-20. The app is a decode benchmark only (v0.0.1); no converter exists yet.
 
 ## UNVERIFIED claims
 - The Ruizu firmware frame is 160 x 128 and the visible window starts at x = 32 (native) or x = 64 (2x). Settled by the calibration clip.
@@ -17,6 +17,11 @@ Spec version 0.2.0 · Revision date 2026-11-20. The app is a decode benchmark on
 - The tablet's GPU supports high-precision fragment shaders (needed for exact texture addressing at 1920+ px).
 - Reading back the small frame (glReadPixels) is cheap enough not to stall the decoder on the tablet.
 - The Ruizu firmware plays AMV files whose picture is centred with black borders inside the window without issue.
+
+- amvc's JNI encoder path ignores quality options exactly as the ffmpeg command line does.
+- Real video averages 2 to 4 KB per frame at 160 x 128, giving 310 to 440 MB per hour (synthetic patterns measured only).
+- The player accepts frame rates other than 25 and 30.
+- A 15 fps floor and a light-denoise cap are watchable on the player; denoise saves a useful share of bytes.
 
 ## Open questions
 - Whether the Clip Sport player resumes cleanly from truncated-and-continued files (expected, since it plays finished files only).

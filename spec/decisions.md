@@ -91,3 +91,13 @@ Supersedes: nothing.
 What: Calibration clips are generated in CI (Pillow + ffmpeg) and published on a `calibration` pre-release; APKs from `main` go to a rolling `dev` pre-release; release builds use R8.
 Why: Lets the user test on the player and tablet before the engine exists, and keeps the APK small.
 Supersedes: the "built-in" calibration clip as the only delivery route.
+
+## D-019 · 2026-11-20
+What: No quantizer-based quality slider. Size is controlled by profile size, frame rate and a GPU pre-filter, offered as three presets (Best, Balanced, Small) with a floor of 15 fps and a light-filter cap, plus estimated size shown per choice.
+Why: FFmpeg's AMV encoder produced identical output for every quality option tried; AMV carries no quantization tables. Audio is a fixed 40 MB/h, so only the video share can shrink.
+Supersedes: the assumption that a quality/size slider could drive the encoder's quantizer.
+
+## D-020 · 2026-11-20
+What: Treat native 160 x 128 as about 4 times less encode and GPU work and about half the file size of 2x.
+Why: Measured output of the 2x calibration clip is about 2.2 times the native clip, not 4 times.
+Supersedes: the size claim in D-006 (the work claim stands).
