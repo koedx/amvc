@@ -1,0 +1,14 @@
+# amvc — project instructions
+
+Principles and invariants only. Details live in `spec/`.
+
+- Spec workflow: small topic files in `spec/`, edited in place, each stating the current design only. Every decision gets one dated entry appended to `spec/decisions.md` (what, why, what it supersedes), never edited afterwards. Mark unverified claims UNVERIFIED where stated and list them in `spec/status.md`. No dated addenda.
+- Versioning: `APP_VERSION` (semantic) and `REVISION_DATE` (ISO date) are separate constants, shown together in the HUD.
+- The database never points past what is on disk: fsync output data before writing a checkpoint row.
+- Never overwrite an existing output by default. Never delete an original unless the job opted in and the output was verified.
+- Never rename or modify source files.
+- Pause, cancel, crash and reboot recover through one resume path.
+- Look and feel: current Material 3 conventions, stable releases only.
+- The tablet (armeabi-v7a, low RAM, API 29) is the primary target; other devices are detected and optimized for at runtime.
+- Signing uses amvc's own keystore only. Never commit keys or passwords.
+- For large or structural code changes, confirm understanding with the user before writing code.
