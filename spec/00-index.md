@@ -1,6 +1,6 @@
 # amvc — spec index
 
-Spec version: 0.3.0 · Revision date: 2026-11-20
+Spec version: 0.4.0 · Revision date: 2026-11-20
 
 Note: the app tracks `APP_VERSION` (semantic) and `REVISION_DATE` (ISO date) as two separate constants and shows both together in the HUD. The line above is the spec's own version, not the app's.
 
@@ -18,6 +18,7 @@ Each topic file states the **current design only** and is edited in place. Histo
 | `08-estimation.md` | Analyze panel, sampling, runtime prediction |
 | `09-build-signing.md` | Toolchain, CI, ABIs, signing, permissions |
 | `10-size-quality.md` | Why there is no quality slider; size model and size levers |
+| `11-profiles-tuning.md` | Output profiles and engine tuning as editable data; import and export |
 | `decisions.md` | Append-only dated decision log |
 | `status.md` | UNVERIFIED claims and open questions |
 

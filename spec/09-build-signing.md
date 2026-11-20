@@ -1,10 +1,10 @@
 # Build and signing
 
 ## Project layout
-- Application id and package `io.github.koedx.amvc`.
+- Application id and package `app.softfog.amvc` (chosen by the user; never change it without asking). Engine module namespace `app.softfog.amvc.engine`. The GitHub repository stays `koedx/amvc`.
 - `:app` — Android UI (Compose); depends on `:engine`.
 - `:engine` — Android library holding everything that converts: probing, geometry, GPU pipeline, later the native code. Pure logic is covered by JVM unit tests.
-- `tools/` — `calib/` (calibration clip generator), `bench/` (Termux baseline script).
+- `tools/` — `calib/` (calibration clip generator), `bench/` (`baseline.fish` and `concurrency.fish` Termux benchmarks).
 
 ## Toolchain
 - Kotlin, Jetpack Compose, Room, WorkManager.

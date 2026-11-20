@@ -3,7 +3,7 @@ plugins {
 }
 
 android {
-    namespace = "io.github.koedx.amvc.engine"
+    namespace = "app.softfog.amvc.engine"
     compileSdk {
         version = release(37)
     }

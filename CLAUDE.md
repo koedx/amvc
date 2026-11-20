@@ -10,5 +10,6 @@ Principles and invariants only. Details live in `spec/`.
 - Pause, cancel, crash and reboot recover through one resume path.
 - Look and feel: current Material 3 conventions, stable releases only.
 - The tablet (armeabi-v7a, low RAM, API 29) is the primary target; other devices are detected and optimized for at runtime.
+- Application id and package: `app.softfog.amvc`. Never change it, or choose a namespace for a new app, without asking the user.
 - Signing uses amvc's own keystore only. Never commit keys or passwords.
 - For large or structural code changes, confirm understanding with the user before writing code.

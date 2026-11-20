@@ -5,7 +5,7 @@ plugins {
 
 // Version constants. APP_VERSION is semantic; REVISION_DATE is the ISO date of the
 // revision. They are separate on purpose and are shown together in the HUD.
-val appVersion = "0.0.1"
+val appVersion = "0.0.2"
 val revisionDate = "2026-11-20"
 
 // versionCode derived from APP_VERSION: major * 10000 + minor * 100 + patch.
@@ -15,13 +15,13 @@ val appVersionCode = appVersion.split(".").map(String::toInt).let { (ma, mi, pa)
 val signingStorePath: String? = System.getenv("AMVC_KEYSTORE_PATH")
 
 android {
-    namespace = "io.github.koedx.amvc"
+    namespace = "app.softfog.amvc"
     compileSdk {
         version = release(37)
     }
 
     defaultConfig {
-        applicationId = "io.github.koedx.amvc"
+        applicationId = "app.softfog.amvc"
         minSdk = 29
         targetSdk = 37
         versionCode = appVersionCode

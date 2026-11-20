@@ -101,3 +101,18 @@ Supersedes: the assumption that a quality/size slider could drive the encoder's 
 What: Treat native 160 x 128 as about 4 times less encode and GPU work and about half the file size of 2x.
 Why: Measured output of the 2x calibration clip is about 2.2 times the native clip, not 4 times.
 Supersedes: the size claim in D-006 (the work claim stands).
+
+## D-021 · 2026-11-20
+What: Application id and package `app.softfog.amvc` (engine namespace `app.softfog.amvc.engine`); app version 0.0.2.
+Why: The user's chosen namespace. A new application id installs as a separate app, so the old one is uninstalled by hand.
+Supersedes: the package `io.github.koedx.amvc` in D-015.
+
+## D-022 · 2026-11-20
+What: The default pipeline decodes into CPU memory and downscales in native NEON code; the GPU path becomes optional, chosen per source class by a timed auto-tune trial. Throughput gains are sought from running several files at once (extra hardware decoder instances and software decoders on idle cores).
+Why: On the tablet, decode plus CPU copy ran at 107 fps while the GPU path ran at 47 fps; one stream is decode-limited at about 105 fps and AMV encoding runs at 886 fps, so single-stream work beyond decoding is cheap.
+Supersedes: the GPU steps of D-002 as the default fast path, and D-016's role as the default downscale.
+
+## D-023 · 2026-11-20
+What: Output profiles (portable) and engine tuning (per device) are data, edited in the app with validation, and exported or imported as versioned JSON.
+Why: Encoder and pipeline settings must be adjustable without rebuilding the app, and device-specific tuning must not travel to devices where it does not apply.
+Supersedes: nothing.
