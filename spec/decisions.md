@@ -66,3 +66,28 @@ Supersedes: the earlier plan to use Expressive components where they help.
 What: Force write-ahead logging in Room.
 Why: Automatic mode would pick the slower classic journal on the low-RAM tablet; checkpoint writes are frequent while the UI reads.
 Supersedes: nothing.
+
+## D-014 · 2026-11-20
+What: Benchmark before building the engine: an in-app decode benchmark (GPU path vs CPU copy, any decoder) plus a Termux script timing the original ffmpeg command, its variants and AMV encode alone.
+Why: The speed advantage of the planned pipeline is the main unverified claim the design rests on.
+Supersedes: nothing.
+
+## D-015 · 2026-11-20
+What: Two Gradle modules: `:app` (UI) and `:engine` (all conversion code, later the native code). Package `io.github.koedx.amvc`.
+Why: Keeps Android UI and the native/media code isolated and lets pure logic be unit-tested on the JVM.
+Supersedes: nothing.
+
+## D-016 · 2026-11-20
+What: GPU downscale in one pass averaging an N x N grid of bilinear taps per output pixel.
+Why: Plain bilinear at ratios like 1920 to 128 skips most source pixels and aliases; one pass avoids an intermediate texture.
+Supersedes: nothing.
+
+## D-017 · 2026-11-20
+What: Frame-rate conversion assigns each frame to its nearest output slot, drops frames landing in a filled slot before rendering, and repeats the previous frame for empty slots.
+Why: Decided from the current timestamp alone, so dropped frames cost no GPU work, and repeats are cheap in AMV.
+Supersedes: nothing.
+
+## D-018 · 2026-11-20
+What: Calibration clips are generated in CI (Pillow + ffmpeg) and published on a `calibration` pre-release; APKs from `main` go to a rolling `dev` pre-release; release builds use R8.
+Why: Lets the user test on the player and tablet before the engine exists, and keeps the APK small.
+Supersedes: the "built-in" calibration clip as the only delivery route.

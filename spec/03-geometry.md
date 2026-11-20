@@ -16,7 +16,11 @@ The offsets and the 160-wide frame are UNVERIFIED until the calibration clip has
 3. The source is scaled to fit inside the visible window, keeping its aspect ratio. Remaining space is black (letterbox above and below, pillarbox at the sides).
 4. Sources wider than 64:45 (about 1.42:1) have their sides trimmed down to 64:45 before fitting. For 16:9 this removes 20% of the width. This reproduces the original script's behavior and is a profile setting.
 5. Frame rate is reduced to the profile rate before scaling, so no work is spent on frames that will be dropped.
-6. Scaling filter: bicubic.
+6. Scaling: area average on the GPU path (see `04-engine.md`); bicubic in the software fallback.
 
 ## Calibration clip
-A built-in 5-second AMV with numbered columns along the frame edges and a centered box. Playing it on the player shows which columns are visible, which sets the window offset and confirms the frame width.
+A 10-second AMV per profile, generated in CI by `tools/calib/make_calibration.py` and published on the `calibration` pre-release (later also built into the app):
+- Top and bottom rulers of numbered blocks, 0 to 9 from the frame's left edge (16 px wide at native size, 32 px at 2x). The leftmost visible number times the block width is the window's x offset.
+- Tick marks every 4 px (native) under the top ruler, for partly visible blocks.
+- Red outline on the frame's outer edge; yellow outline where the window is currently expected.
+- Frame counter, plus a white square flashing with a 1 kHz beep once a second for audio/video sync.

@@ -1,0 +1,47 @@
+name: Calibration clips
+
+# Generates the AMV calibration clips and publishes them on the "calibration" pre-release.
+on:
+  push:
+    branches: [main]
+    paths: ["tools/calib/**", ".github/workflows/calibration.yml"]
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  clips:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v5
+
+      - name: Install ffmpeg, fonts and Pillow
+        run: |
+          sudo apt-get update -q
+          sudo apt-get install -y -q ffmpeg fonts-dejavu-core
+          python3 -m pip install --user pillow
+
+      - name: Generate clips
+        run: python3 tools/calib/make_calibration.py --out dist
+
+      - name: Check clips decode
+        run: |
+          for f in dist/*.amv; do
+            ffprobe -v error -show_entries stream=codec_name,width,height -of compact "$f"
+            ffmpeg -v error -i "$f" -f null -
+          done
+
+      - name: Publish
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          git tag -f calibration
+          git push -f origin calibration
+          notes="AMV test pattern for finding the player's visible window. Play the clip for your profile on the player and note the leftmost and rightmost ruler numbers you can see. Built from ${GITHUB_SHA::7}."
+          if gh release view calibration >/dev/null 2>&1; then
+            gh release edit calibration --prerelease --title "Calibration clips" --notes "$notes"
+          else
+            gh release create calibration --prerelease --title "Calibration clips" --notes "$notes"
+          fi
+          gh release upload calibration dist/* --clobber

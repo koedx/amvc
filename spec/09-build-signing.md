@@ -1,14 +1,25 @@
 # Build and signing
 
+## Project layout
+- Application id and package `io.github.koedx.amvc`.
+- `:app` — Android UI (Compose); depends on `:engine`.
+- `:engine` — Android library holding everything that converts: probing, geometry, GPU pipeline, later the native code. Pure logic is covered by JVM unit tests.
+- `tools/` — `calib/` (calibration clip generator), `bench/` (Termux baseline script).
+
 ## Toolchain
 - Kotlin, Jetpack Compose, Room, WorkManager.
+- Android Gradle Plugin 9.5 with built-in Kotlin, Kotlin 2.4, Gradle 9.8, compileSdk and targetSdk 37, Java 17.
+- Release builds are shrunk with R8.
 - Native code (FFmpeg pieces and the AMV muxer) built with the NDK through JNI.
 - minSdk 29 (matches the tablet; performance-point codec queries need API 29).
 - ABIs: `armeabi-v7a` and `arm64-v8a` in one APK, so other devices run native 64-bit code.
 
 ## CI (GitHub Actions)
-- Builds the minimal FFmpeg, then the signed release APK. The tablet cannot build on-device.
-- Release APKs are published on GitHub Releases so ObtainX can track updates.
+- `android.yml`: unit tests, lint, signed release APK (later preceded by the minimal FFmpeg build). The tablet cannot build on-device.
+  - Push to `main`: refreshes the rolling `dev` pre-release with `amvc-dev.apk`.
+  - Tag `v*`: publishes a normal release, which ObtainX can track.
+  - Pull requests build unsigned.
+- `calibration.yml`: regenerates the calibration clips when `tools/calib/` changes and publishes them on the `calibration` pre-release.
 
 ## Signing
 - A dedicated keystore for amvc, separate from any other app's.

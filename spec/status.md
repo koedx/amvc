@@ -1,6 +1,6 @@
 # Status
 
-Spec version 0.1.0 · Revision date 2026-11-20. No app code exists yet.
+Spec version 0.2.0 · Revision date 2026-11-20. The app is a decode benchmark only (v0.0.1); no converter exists yet.
 
 ## UNVERIFIED claims
 - The Ruizu firmware frame is 160 x 128 and the visible window starts at x = 32 (native) or x = 64 (2x). Settled by the calibration clip.
@@ -14,6 +14,9 @@ Spec version 0.1.0 · Revision date 2026-11-20. No app code exists yet.
 - The 64:45 side-trim target matches what the user wants (inherited from the original script).
 - All files access is enough to read and write the user's folders on the tablet.
 - JDK 17 in Termux creates a PKCS12 keystore by default and ignores a separate key password.
+- The tablet's GPU supports high-precision fragment shaders (needed for exact texture addressing at 1920+ px).
+- Reading back the small frame (glReadPixels) is cheap enough not to stall the decoder on the tablet.
+- The Ruizu firmware plays AMV files whose picture is centred with black borders inside the window without issue.
 
 ## Open questions
 - Whether the Clip Sport player resumes cleanly from truncated-and-continued files (expected, since it plays finished files only).

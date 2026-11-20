@@ -1,6 +1,6 @@
 # amvc — spec index
 
-Spec version: 0.1.0 · Revision date: 2026-11-20
+Spec version: 0.2.0 · Revision date: 2026-11-20
 
 Note: the app tracks `APP_VERSION` (semantic) and `REVISION_DATE` (ISO date) as two separate constants and shows both together in the HUD. The line above is the spec's own version, not the app's.
 
@@ -21,6 +21,7 @@ Each topic file states the **current design only** and is edited in place. Histo
 | `status.md` | UNVERIFIED claims and open questions |
 
 ## Phases
+- v0.0.x: decode benchmark, Termux baseline, calibration clips (current)
 - v0.1: engine, single file, resume, progress
 - v0.2: batch, naming templates, job queue
 - v0.3: Analyze panel and estimates
