@@ -116,3 +116,8 @@ Supersedes: the GPU steps of D-002 as the default fast path, and D-016's role as
 What: Output profiles (portable) and engine tuning (per device) are data, edited in the app with validation, and exported or imported as versioned JSON.
 Why: Encoder and pipeline settings must be adjustable without rebuilding the app, and device-specific tuning must not travel to devices where it does not apply.
 Supersedes: nothing.
+
+## D-024 · 2026-11-21
+What: Native 160 x 128 (window x = 32, 128 x 128) is the only built-in profile and the default; 2x stays only as an optional custom profile. The window offset and frame width count as verified.
+Why: Calibration clips on the Clip Sport lined the yellow box up with the panel at both sizes, audio and picture stayed in sync, and 2x showed no stutter but no clear gain for about 2.2 times the size.
+Supersedes: D-006's native-or-2x built-in pair, and the pending-test status of the offsets in D-005.

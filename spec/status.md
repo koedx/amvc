@@ -1,11 +1,10 @@
 # Status
 
-Spec version 0.4.0 · Revision date 2026-11-20. The app is a decode benchmark only (v0.0.2); no converter exists yet.
+Spec version 0.5.0 · Revision date 2026-11-21. The app is a decode benchmark only (v0.0.2); no converter exists yet.
 
 ## UNVERIFIED claims
-- The Ruizu firmware frame is 160 x 128 and the visible window starts at x = 32 (native) or x = 64 (2x). Settled by the calibration clip.
-- Native 160 x 128 is the better default than 2x on the player.
-- The 2x profile may cause stutter because the player's chip must downscale it.
+- The player shows a "format error" at the end of the calibration clips instead of returning to the list or advancing. Cause unknown (firmware quirk or something in the file). Test: play a file made by the original script; the clips' structure (250 video and 250 audio chunks, `AMV_END_` trailer, header duration 10 s) was checked and looks normal.
+- The 2x offset (x = 64) was not separately measured; 2x is no longer a built-in profile.
 - Checkpointing costs under 1% of runtime on the tablet's storage.
 - Write-ahead logging memory overhead is acceptable on the tablet.
 - A resumed file has no audible audio discontinuity at the resume point.

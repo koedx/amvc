@@ -5,7 +5,7 @@ Encoder and pipeline settings are data, editable in the app without rebuilding i
 ## Two kinds of settings
 1. **Output profiles** (portable between devices): what the file looks like.
    - Frame size, visible window (x, y, width, height), frame rate, side-trim aspect, pre-filter strength, size preset.
-   - Built-in profiles (Native, 2x) ship read-only. The user duplicates one to edit it.
+   - The built-in profile (Native) ships read-only; 2x is an optional custom profile. The user duplicates one to edit it.
 2. **Engine tuning** (belongs to one device): how the device produces it.
    - Pipeline per source class: Auto, CPU, GPU.
    - Decoder preference per codec: an ordered list, plus decoders never to use; "force software" per codec or bit depth.

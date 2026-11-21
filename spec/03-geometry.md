@@ -3,12 +3,12 @@
 ## Profiles
 | Profile | Frame (W x H) | Visible window | Window x offset | Frame rate |
 |---|---|---|---|---|
-| Native (default, pending device test) | 160 x 128 | 128 x 128 | 32 | 25 fps |
-| 2x | 320 x 256 | 256 x 256 | 64 | 25 fps |
+| Native (default, the only built-in) | 160 x 128 | 128 x 128 | 32 | 25 fps |
+| 2x (optional custom profile) | 320 x 256 | 256 x 256 | 64 | 25 fps |
 
 Frame rate is a profile parameter. 30 fps is allowed (735-sample audio blocks).
 
-The offsets and the 160-wide frame are UNVERIFIED until the calibration clip has been played on the device.
+Verified on the Clip Sport (calibration clips, 2026-11-21): the yellow window box lines up with the panel edges at both sizes, so the window starts at x = 32 on a 160-wide frame, and audio and picture stay in sync. The 2x profile plays without stutter but shows no clear quality gain over native, so only native ships built in; 2x remains available as a custom profile.
 
 ## Rules
 1. The output frame size never changes within a profile.
