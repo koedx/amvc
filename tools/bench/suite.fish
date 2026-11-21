@@ -81,7 +81,7 @@ for arg in $argv
     if test -d $arg
         for f in (find $arg -type f | sort)
             switch (path basename -- $f)
-                case '*.tar' '*.md' '*.json' '*.txt' SHA256SUMS '.*'
+                case '*.tar' '*.md' '*.json' '*.txt' '*.fish' '*.part' SHA256SUMS '.*'
                     continue
             end
             set -a files $f
