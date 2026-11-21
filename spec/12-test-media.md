@@ -21,7 +21,11 @@ All pictures come from one public-domain source: NASA Scientific Visualization S
 - `tools/testclips/make_testclips.py` downloads and verifies the source, builds every clip with ffmpeg, checks each against ffprobe (codec, profile, pixel format, size, channel counts, rotation tag) and decodes it end to end (damaged clips excepted), then writes the manifest, `files.txt` and `SHA256SUMS`.
 - CI (`testclips.yml`) runs it when `tools/testclips/` changes and publishes everything on the `testclips` pre-release. `--quick` builds 2-second clips for checking the script; `--only` builds chosen ids.
 
+## Storage
+Everything together is about 270 MB on the device (D clips about 227 MB, E clips about 43 MB). `tools/bench/getclips.fish [ID_PREFIX...]` downloads into `testclips/` in the working copy: it checks free space first (selected size plus a 64 MiB margin) and stops if short, resumes interrupted downloads from `NAME.part`, unpacks the E tar while downloading so the tar never sits on disk (the tar carries its own `SHA256SUMS` for this), verifies checksums and deletes failed files. Peak use equals the final size. `getclips.fish --remove` deletes the clips. `suite.fish` writes nothing to disk.
+
 ## Use
+- Timings need an otherwise idle device: other apps closed, screen on with Termux in front, tablet cool. `suite.fish` reports the CPU load before starting, holds a Termux wake lock while it runs and asks before starting (`-y` skips the question).
 - `tools/bench/suite.fish DIR` on a device: for each clip, the hardware decoder's fps (if ffmpeg has one for the codec), the software decoder's fps on all cores, and whether the audio decodes; FAIL with the error otherwise. This is how a device's decoder coverage and speed per format are measured.
 - Converting the clips with amvc and playing them on the player checks the picture (upright, not squeezed, sensible HDR brightness) and sync (flash and beep together, beep audible).
 - What the engine should do with several of the edge cases is not decided yet (see `status.md`, Open questions); the clips' "check" column describes what to look at, not a pass criterion, for those.

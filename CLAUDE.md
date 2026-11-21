@@ -10,6 +10,8 @@ Principles and invariants only. Details live in `spec/`.
 - Pause, cancel, crash and reboot recover through one resume path.
 - Look and feel: current Material 3 conventions, stable releases only.
 - The tablet (armeabi-v7a, low RAM, API 29) is the primary target; other devices are detected and optimized for at runtime.
+- Storage is scarce on the tablet. Anything that writes a lot (the app, tools, scripts) checks free space before starting and states what it needs (up front when 1 GiB or more; a qualified estimate when the exact figure is unknown), reserves large outputs ahead, streams instead of writing intermediate files, and deletes temporary files as soon as they are no longer needed.
+- Benchmarks say when they need an otherwise idle device for valid timings.
 - Application id and package: `app.softfog.amvc`. Never change it, or choose a namespace for a new app, without asking the user.
 - Signing uses amvc's own keystore only. Never commit keys or passwords.
 - For large or structural code changes, confirm understanding with the user before writing code.

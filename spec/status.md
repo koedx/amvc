@@ -1,6 +1,6 @@
 # Status
 
-Spec version 0.6.0 · Revision date 2026-11-21. The app is a decode benchmark only (v0.0.2); no converter exists yet. Input test clips are built in CI (`12-test-media.md`).
+Spec version 0.7.0 · Revision date 2026-11-21. The app is a decode benchmark only (v0.0.2); no converter exists yet. Input test clips are built in CI (`12-test-media.md`).
 
 ## UNVERIFIED claims
 - The player shows a "format error" at the end of the calibration clips instead of returning to the list or advancing. Cause unknown (firmware quirk or something in the file). Test: play a file made by the original script; the clips' structure (250 video and 250 audio chunks, `AMV_END_` trailer, header duration 10 s) was checked and looks normal.
@@ -20,6 +20,7 @@ Spec version 0.6.0 · Revision date 2026-11-21. The app is a decode benchmark on
 - The tablet's hardware VP9 decoder handles 10-bit (profile 2).
 - Software decoding of 1080p 10-bit AV1 is fast enough on the tablet to be usable (dav1d on 32-bit ARM).
 - The extra software decoders and demuxers keep the APK at an acceptable size.
+- `fallocate` in keep-size mode works on the tablet's internal shared storage and on its SD card (FAT32/exFAT); otherwise only the free-space checks guard against a full disk.
 - A native NEON downscale from the decoder's planes costs only a few milliseconds per 720p frame on the tablet, keeping the CPU path at the decode limit.
 - The GPU path could reach the decode limit with pipelining (several frames in flight); not pursued while the CPU path is at the limit.
 - A 15 fps floor and a light-denoise cap are watchable on the player; denoise saves a useful share of bytes.

@@ -136,3 +136,8 @@ Supersedes: nothing.
 What: Software decoding is a full candidate in pipeline auto-tune for every source class, including classes with a hardware decoder, and the single-stream default is no longer assumed to be the hardware decoder.
 Why: On the tablet, ffmpeg's software H.264 decoder on all cores ran 720p H.264 at 193 fps against 94.5 fps for the hardware decoder, and every mix of hardware and software decoders gave a lower total than software alone.
 Supersedes: the conclusion in `04-engine.md` (from D-022's measurements) that no single-stream speed-up over the hardware decoder is available on the tablet.
+
+## D-028 · 2026-11-21
+What: Storage is treated as scarce everywhere. The app preflights each job and batch against free space (estimate from duration and profile bytes per second, plus a margin; 1 GiB or more stated up front), reserves each `.part` file's remaining size with `fallocate` (keep-size), checks free space at every checkpoint and pauses with a "storage full" reason when low, and writes no intermediate files. Tools follow the same rule: `getclips.fish` preflights, resumes and unpacks the edge tar while downloading; `suite.fish` writes nothing to disk. Benchmarks state that they need an idle device and check the load before starting.
+Why: The tablet has little free space and the test suite crowded it. Running out of space hours into a batch wastes the work; checking first and reserving ahead turns that into a clear message at the start.
+Supersedes: nothing (adds a project principle in CLAUDE.md).

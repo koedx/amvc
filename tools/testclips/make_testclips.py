@@ -668,10 +668,17 @@ def main():
 
     edge = [r for r in rows if r["tier"] == "E"]
     if edge:
+        # The tar carries its own SHA256SUMS so it can be unpacked while downloading
+        # (no copy of the tar on the device) and its contents verified afterwards.
+        inner = out / "SHA256SUMS.edge"
+        inner.write_text("".join(f"{sha256(out / r['file'])}  {r['file']}\n" for r in edge),
+                         encoding="utf-8")
         tar_path = out / EDGE_TAR
         with tarfile.open(tar_path, "w", format=tarfile.PAX_FORMAT) as tar:
+            tar.add(inner, arcname="amvc-testclips-edge/SHA256SUMS")
             for r in edge:
                 tar.add(out / r["file"], arcname="amvc-testclips-edge/" + r["file"])
+        inner.unlink()
         for r in edge:
             (out / r["file"]).unlink()
     write_manifest(out, rows)

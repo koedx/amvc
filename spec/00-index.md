@@ -1,6 +1,6 @@
 # amvc — spec index
 
-Spec version: 0.6.0 · Revision date: 2026-11-21
+Spec version: 0.7.0 · Revision date: 2026-11-21
 
 Note: the app tracks `APP_VERSION` (semantic) and `REVISION_DATE` (ISO date) as two separate constants and shows both together in the HUD. The line above is the spec's own version, not the app's.
 
@@ -12,7 +12,7 @@ Each topic file states the **current design only** and is edited in place. Histo
 | `02-amv-format.md` | What the AMV container and codecs require |
 | `03-geometry.md` | Output frame size, visible window, scaling rules |
 | `04-engine.md` | Conversion pipeline, device probing, concurrency |
-| `05-resume-state.md` | Checkpoints, `.part` files, database, recovery |
+| `05-resume-state.md` | Checkpoints, `.part` files, storage preflight and reservation, database, recovery |
 | `06-batch-naming.md` | Batch scan, no-clobber rules, naming template |
 | `07-ui.md` | Screens, progress readouts, log panel, look and feel |
 | `08-estimation.md` | Analyze panel, sampling, runtime prediction |

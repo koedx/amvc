@@ -20,6 +20,13 @@ Invariant: the database never points past what is on disk.
 
 Pause, cancel, app crash and device reboot all use this same path. Pause = checkpoint then release decoders.
 
+## Storage
+The tablet has little free space, so running out mid-job is designed against, not just handled.
+- **Preflight.** Before a job or batch starts, amvc estimates each output's size from its duration and the profile's bytes per second (`10-size-quality.md`; a sample run gives the real figure) and compares the total still to write, plus a margin, with the free space on the output volume. The batch view shows the estimate and the free space; a total of 1 GiB or more is stated before starting. If it does not fit, amvc says how much is missing and offers to start only the items that fit.
+- **Reservation.** When a `.part` file is opened, new or resumed, amvc reserves the estimated remaining size with `fallocate` in keep-size mode, so a full disk shows up at the start, not hours in. The file's size, and therefore checkpoint and truncation, is unaffected. Truncating on resume releases the reservation past the new end, so it is taken again after each resume. Whether the tablet's storage supports this is UNVERIFIED; where it does not, the free-space check below is the only guard.
+- **Running low.** While writing, amvc checks free space at every checkpoint. If it falls below the margin, the job pauses through the normal pause path (checkpoint, release decoders) with a "storage full" reason, instead of failing on a write error. A write that fails anyway is treated like a crash: resume from the last checkpoint.
+- **No intermediates.** Decoding, scaling and encoding stream through memory; the `.part` file is the only file written per item. Orphan `.part` files are offered for cleanup (below), and a finished item's reservation is released by its final truncate and rename.
+
 ## Database (Room, SQLite, write-ahead logging forced on)
 - `jobs`: settings, naming template, profile.
 - `items`: one row per source file: state, fingerprint, expected output path, checkpoint.
