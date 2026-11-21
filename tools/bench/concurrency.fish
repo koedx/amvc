@@ -76,8 +76,10 @@ if set -q _flag_hw
     set hwdec $_flag_hw
 else
     switch $vcodec
-        case h264 hevc vp8 vp9 av1 mpeg2video mpeg4
+        case h264 hevc vp8 vp9 av1 mpeg4
             set hwdec {$vcodec}_mediacodec
+        case mpeg2video
+            set hwdec mpeg2_mediacodec
     end
 end
 if test -n "$hwdec"; and not ffmpeg -hide_banner -decoders 2>/dev/null | string match -q -r -- " $hwdec "

@@ -1,6 +1,6 @@
 # amvc — spec index
 
-Spec version: 0.5.0 · Revision date: 2026-11-21
+Spec version: 0.6.0 · Revision date: 2026-11-21
 
 Note: the app tracks `APP_VERSION` (semantic) and `REVISION_DATE` (ISO date) as two separate constants and shows both together in the HUD. The line above is the spec's own version, not the app's.
 
@@ -19,11 +19,12 @@ Each topic file states the **current design only** and is edited in place. Histo
 | `09-build-signing.md` | Toolchain, CI, ABIs, signing, permissions |
 | `10-size-quality.md` | Why there is no quality slider; size model and size levers |
 | `11-profiles-tuning.md` | Output profiles and engine tuning as editable data; import and export |
+| `12-test-media.md` | Input test clips: what each checks, how they are built and used |
 | `decisions.md` | Append-only dated decision log |
 | `status.md` | UNVERIFIED claims and open questions |
 
 ## Phases
-- v0.0.x: decode benchmark, Termux baseline, calibration clips (current)
+- v0.0.x: decode benchmark, Termux baseline, calibration clips, input test clips (current)
 - v0.1: engine, single file, resume, progress
 - v0.2: batch, naming templates, job queue
 - v0.3: Analyze panel and estimates

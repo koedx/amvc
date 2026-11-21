@@ -4,7 +4,7 @@
 - Application id and package `app.softfog.amvc` (chosen by the user; never change it without asking). Engine module namespace `app.softfog.amvc.engine`. The GitHub repository stays `koedx/amvc`.
 - `:app` — Android UI (Compose); depends on `:engine`.
 - `:engine` — Android library holding everything that converts: probing, geometry, GPU pipeline, later the native code. Pure logic is covered by JVM unit tests.
-- `tools/` — `calib/` (calibration clip generator), `bench/` (`baseline.fish` and `concurrency.fish` Termux benchmarks).
+- `tools/` — `calib/` (calibration clip generator), `testclips/` (input test clip generator), `bench/` (`baseline.fish`, `concurrency.fish` and `suite.fish` Termux benchmarks).
 
 ## Toolchain
 - Kotlin, Jetpack Compose, Room, WorkManager.
@@ -20,6 +20,7 @@
   - Tag `v*`: publishes a normal release, which ObtainX can track.
   - Pull requests build unsigned.
 - `calibration.yml`: regenerates the calibration clips when `tools/calib/` changes and publishes them on the `calibration` pre-release.
+- `testclips.yml`: regenerates the input test clips when `tools/testclips/` changes and publishes them on the `testclips` pre-release (`12-test-media.md`). The source video is cached between runs.
 
 ## Signing
 - A dedicated keystore for amvc, separate from any other app's.

@@ -9,7 +9,9 @@
 ## Development and primary conversion host: Keefe Score 7T tablet
 - MediaTek MT8168B, 4 x Cortex-A53, 32-bit userspace only (`armeabi-v7a`), Android 10 (API 29).
 - About 1.9 GiB RAM, `ro.config.low_ram=true`, no Google services.
-- Hardware HEVC decode fails on 10-bit (Main10) input; software decode plus hardware encode works. Hardware H.264 decode is the expected fast path.
+- Video decoders listed in `/vendor/etc/media_codecs*.xml` (2026-11-21): hardware (MediaTek `OMX.MTK.VIDEO.DECODER.*`) for H.264, HEVC, VP9, VP8, MPEG-2, MPEG-4 (including Xvid), H.263, VC-1 and HEIF; software (`c2.android.*`, `OMX.google.*`) for the same families plus AV1. No hardware AV1.
+- Hardware HEVC decode fails on 10-bit (Main10) input. Whether the hardware VP9 decoder handles 10-bit (profile 2) is UNVERIFIED. Nothing on the device decodes 10-bit H.264.
+- On light 720p H.264, ffmpeg's software decoder on all four cores is about twice as fast as the hardware decoder (`04-engine.md`).
 - No on-device Gradle builds; APKs are built in GitHub Actions and installed with `pm install` through rish.
 
 ## Other hosts

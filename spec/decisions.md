@@ -121,3 +121,18 @@ Supersedes: nothing.
 What: Native 160 x 128 (window x = 32, 128 x 128) is the only built-in profile and the default; 2x stays only as an optional custom profile. The window offset and frame width count as verified.
 Why: Calibration clips on the Clip Sport lined the yellow box up with the panel at both sizes, audio and picture stayed in sync, and 2x showed no stutter but no clear gain for about 2.2 times the size.
 Supersedes: D-006's native-or-2x built-in pair, and the pending-test status of the offsets in D-005.
+
+## D-025 · 2026-11-21
+What: Input coverage is maximum compatibility: any file amvc's FFmpeg build can demux and decode must convert, including 1080p and 2160p 10-bit AV1 and HEVC, HDR, legacy codecs and damaged files. The FFmpeg build therefore carries software decoders and demuxers for the whole input range (AV1 through dav1d), not only for formats without a hardware decoder.
+Why: The user wants the app to handle whatever source it is given; they will usually pick the cheapest source (8-bit H.264 at 720p or 360p) for speed, but anything else must still work.
+Supersedes: the "minimal build" scope in `04-engine.md` limited to software-fallback inputs.
+
+## D-026 · 2026-11-21
+What: Input test clips are generated in CI from one public-domain NASA source (ISS 4K footage, SVS 30623, pinned by SHA-256) with synthetic audio, in two tiers (D: one file per codec family; E: edge cases in one tar), and published on a `testclips` pre-release. `tools/bench/suite.fish` measures hardware and software decode speed and audio decode per clip on a device.
+Why: The 720p H.264 benchmark file is close to the best case for software decoding and says nothing about formats the device cannot decode in hardware. One source keeps clips comparable; public domain lets them be published.
+Supersedes: nothing.
+
+## D-027 · 2026-11-21
+What: Software decoding is a full candidate in pipeline auto-tune for every source class, including classes with a hardware decoder, and the single-stream default is no longer assumed to be the hardware decoder.
+Why: On the tablet, ffmpeg's software H.264 decoder on all cores ran 720p H.264 at 193 fps against 94.5 fps for the hardware decoder, and every mix of hardware and software decoders gave a lower total than software alone.
+Supersedes: the conclusion in `04-engine.md` (from D-022's measurements) that no single-stream speed-up over the hardware decoder is available on the tablet.

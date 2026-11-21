@@ -1,0 +1,27 @@
+# Input test media
+
+## Purpose
+amvc must convert whatever file it is given (`04-engine.md`, Input coverage). The test clips check that, one variable at a time: which decoders a device has, how fast each format family decodes, and how the engine handles awkward inputs.
+
+## Source
+All pictures come from one public-domain source: NASA Scientific Visualization Studio, "Ultra-High-Definition Video from the International Space Station" (svs.gsfc.nasa.gov/30623), 3840 x 1920 H.264 at 25 fps, 133 s, pinned by SHA-256 in the generator. It is real camera footage with scene cuts. Clips are re-encoded from it, so only the format changes between clips. Audio is synthetic.
+
+## Marks in every clip
+- The clip id in large type at the top centre (readable inside the player's 128 x 128 window) and a short description under it on larger frames.
+- A white square at the bottom centre that flashes for 0.1 s once a second, with a 1 kHz beep at the same moment, for checking audio/video sync on the player.
+- Layouts with a centre channel carry the beep on the centre only; the other channels carry quiet low tones. A downmix that drops the centre loses the beep.
+
+## Tiers
+- **D (decoder) clips**, published as separate files: one per format family. 30 s each (15 s at 2160p), cut from 23-53 s of the source (four scene cuts). They cover 8-bit H.264 at 360p, 720p (about 1 Mbps, like the user's usual source) and 1080p; 10-bit H.264; HEVC 8-bit, 10-bit and 10-bit HDR10 at 2160p; VP9 profiles 0 and 2; AV1 8-bit, 10-bit and 10-bit at 2160p; DVD MPEG-2 (interlaced, anamorphic); Xvid AVI; WMV; H.263 3GP; MJPEG AVI; VP8 WebM; and interlaced H.264 in MPEG-TS. Bitrates follow typical releases of each kind.
+- **E (edge-case) clips**, packed into one tar: 10 s each from 48-58 s of the source. Rotation tag and native portrait; anamorphic HDV; baked-in letterbox and 2.40:1 frames; variable frame rate, 23.976 and 59.94 fps; full-range YUV; no audio, audio only, MP3 with cover art; several audio tracks with a non-first default; subtitles and an attached font; audio starting 1 s late; an odd frame size (718 x 402) and a frame smaller than the output; iPhone-style HEVC 10-bit HLG with a rotation tag; one clip per audio codec (AC-3, DTS, TrueHD, FLAC 7.1 96 kHz, PCM 24-bit 96 kHz, Vorbis 5.1, MP2, AAC 7.1, AAC mono 22.05 kHz, Opus 7.1, ALAC); a truncated Matroska file, an MP4 cut before its index, an MPEG-TS with garbage in the middle; a file name with accents, CJK, an emoji and spaces.
+
+`testclips.md`, published with the clips, lists every clip with its streams, what it tests and what to check.
+
+## Build and delivery
+- `tools/testclips/make_testclips.py` downloads and verifies the source, builds every clip with ffmpeg, checks each against ffprobe (codec, profile, pixel format, size, channel counts, rotation tag) and decodes it end to end (damaged clips excepted), then writes the manifest, `files.txt` and `SHA256SUMS`.
+- CI (`testclips.yml`) runs it when `tools/testclips/` changes and publishes everything on the `testclips` pre-release. `--quick` builds 2-second clips for checking the script; `--only` builds chosen ids.
+
+## Use
+- `tools/bench/suite.fish DIR` on a device: for each clip, the hardware decoder's fps (if ffmpeg has one for the codec), the software decoder's fps on all cores, and whether the audio decodes; FAIL with the error otherwise. This is how a device's decoder coverage and speed per format are measured.
+- Converting the clips with amvc and playing them on the player checks the picture (upright, not squeezed, sensible HDR brightness) and sync (flash and beep together, beep audible).
+- What the engine should do with several of the edge cases is not decided yet (see `status.md`, Open questions); the clips' "check" column describes what to look at, not a pass criterion, for those.

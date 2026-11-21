@@ -1,0 +1,48 @@
+name: Test clips
+
+# Generates the input test clips (one per codec/format family, plus edge cases) from a
+# public-domain NASA source and publishes them on the "testclips" pre-release.
+on:
+  push:
+    branches: [main]
+    paths: ["tools/testclips/**", ".github/workflows/testclips.yml"]
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  clips:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 90
+    steps:
+      - uses: actions/checkout@v5
+
+      - name: Install ffmpeg and fonts
+        run: |
+          sudo apt-get update -q
+          sudo apt-get install -y -q ffmpeg fonts-dejavu-core
+          ffmpeg -hide_banner -version | head -1
+
+      - name: Cache the source video
+        uses: actions/cache@v4
+        with:
+          path: ~/testclips-source.mp4
+          key: testclips-source-88953190e1cb3c08
+
+      - name: Generate clips
+        run: python3 tools/testclips/make_testclips.py --out dist --source ~/testclips-source.mp4
+
+      - name: Publish
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          git tag -f testclips
+          git push -f origin testclips
+          notes="Input test clips for amvc: D clips are separate files (one per codec family); E clips (edge cases) are in amvc-testclips-edge.tar. testclips.md says what each one checks. Picture: NASA's public-domain ISS 4K footage (svs.gsfc.nasa.gov/30623); audio is synthetic. Built from ${GITHUB_SHA::7}."
+          if gh release view testclips >/dev/null 2>&1; then
+            gh release edit testclips --prerelease --title "Test clips" --notes "$notes"
+          else
+            gh release create testclips --prerelease --title "Test clips" --notes "$notes"
+          fi
+          gh release upload testclips dist/* --clobber

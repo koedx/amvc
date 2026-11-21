@@ -17,3 +17,7 @@ keystore.properties
 
 # Generated calibration output
 tools/calib/out/
+
+# Generated test clips and their downloaded source
+tools/testclips/out/
+tools/testclips/source.mp4
