@@ -6,15 +6,16 @@
 # and with ffmpeg's software decoder on all cores. Then checks that every audio stream decodes.
 # The summary gives fps and x realtime per path, or FAIL with the error.
 #
-# usage: fish suite.fish [-t SECONDS] [-y] DIR_OR_FILE...   (default: first 10 s of each file)
+# usage: fish suite.fish [-t SECONDS] [-s N] [-y] DIR_OR_FILE...   (default: first 10 s of each file)
+#   -s N starts at file number N (to carry on after an interruption; earlier files are skipped).
 #   A directory is searched (with subfolders) for every file except manifests and checksums.
 #   Get the clips with tools/bench/getclips.fish. -y skips the start prompt.
 # Disk: writes nothing. Decoded frames are discarded and ffmpeg's output is parsed from memory.
 # CPU: timings are only meaningful with the device otherwise idle (see the preflight notes).
 
-argparse h/help 't/seconds=' y/yes -- $argv; or exit 2
+argparse h/help 't/seconds=' 's/start=' y/yes -- $argv; or exit 2
 if set -q _flag_help; or test (count $argv) -lt 1
-    echo "usage: fish suite.fish [-t SECONDS] [-y] DIR_OR_FILE..."
+    echo "usage: fish suite.fish [-t SECONDS] [-s N] [-y] DIR_OR_FILE..."
     exit 2
 end
 
@@ -32,6 +33,8 @@ for tool in ffmpeg ffprobe
 end
 
 set -g results
+set -g start 1
+set -q _flag_start; and set start $_flag_start
 set -g wakelock 0
 set -g decoders (ffmpeg -hide_banner -decoders 2>/dev/null | string match -r -g '^ \S+ (\S+_mediacodec) ')
 
@@ -67,21 +70,57 @@ function hw_decoder --argument-names codec
     contains -- $name $decoders; and echo $name
 end
 
-# time_decode ARGS... : runs one decode and prints "fps" or "FAIL: reason".
-# ffmpeg's stderr is captured in memory (no log file); its \r-redrawn stats become lines.
+# MemAvailable in MiB (what the kernel could still hand out without killing something).
+function mem_free
+    set -l kb (string match -r -g 'MemAvailable:\s+(\d+)' (cat /proc/meminfo 2>/dev/null))
+    test -n "$kb"; and math "floor($kb / 1024)"; or echo "?"
+end
+
+# time_decode ARGS... : runs one decode, prints a live progress line on stderr, and prints
+# "fps" (or "FAIL: reason") on stdout. Nothing is written to disk: ffmpeg's -progress output
+# is read from the pipe as it arrives. A watchdog (timeout) turns a hang into a FAIL, and a
+# kill or crash (e.g. out of memory) becomes a FAIL naming the signal, so the suite carries on.
 function time_decode
-    set -l args -hide_banner -nostdin -benchmark $argv
-    set_color brblack >&2; echo "    ffmpeg $args" >&2; set_color normal >&2
-    set -l lines (ffmpeg $args 2>&1 >/dev/null | string split \r)
-    set -l status_code $pipestatus[1]
-    set -l frames (string match -r -g 'frame=\s*(\d+)' -- $lines)[-1]
-    set -l rt (string match -r -g 'rtime=([\d.]+)s' -- $lines)[-1]
-    if test $status_code -ne 0; or test -z "$frames"; or test "$frames" = 0; or test -z "$rt"
-        set -l why (string match -r -i -v 'frame=|bench|^\s*$|Stream mapping|Press|^\s+Stream|Output|Metadata|encoder|Input|Duration|^\s+[a-z_]+\s+:' -- $lines)[-1]
-        echo "FAIL: "(string sub -l 60 -- "$why")
+    set -l limit (math "$secs * 40 + 60")
+    set -l args -hide_banner -nostdin -loglevel error -nostats -progress pipe:2 $argv
+    set_color brblack >&2; echo "    ffmpeg $args   (watchdog $limit s, free RAM "(mem_free)" MiB)" >&2; set_color normal >&2
+    set -l frame 0
+    set -l vtime 0
+    set -l errs
+    set -l t0 (date +%s.%N)
+    timeout -k 5 $limit ffmpeg $args 2>&1 >/dev/null | while read -l line
+        switch $line
+            case 'frame=*'
+                set frame (string sub -s 7 -- $line)
+            case 'out_time=*'
+                set vtime (string sub -s 10 -- $line)
+            case 'speed=*'
+                printf '\r    frame %-6s video time %-16s' $frame $vtime >&2
+            case 'fps=*' 'stream_*' 'bitrate=*' 'total_size=*' 'out_time_*' 'dup_frames=*' 'drop_frames=*' 'progress=*'
+                # other progress keys: ignored
+            case '*'
+                test -n "$line"; and not string match -qr 'monotonically' -- $line; and set -a errs $line
+        end
+    end
+    set -l code $pipestatus[1]
+    set -l rt (math (date +%s.%N) - $t0)
+    printf '\r%60s\r' '' >&2
+    switch $code
+        case 124
+            echo "FAIL: HUNG (watchdog $limit s) at frame $frame"
+            return
+        case 137
+            echo "FAIL: KILLED (signal 9, probably out of memory) at frame $frame; free RAM "(mem_free)" MiB"
+            return
+        case 134 139 132 135
+            echo "FAIL: CRASHED (signal "(math $code - 128)") at frame $frame"
+            return
+    end
+    if test $code -ne 0; or test "$frame" = 0
+        echo "FAIL: "(string sub -l 60 -- "$errs[-1]")" (exit $code)"
         return
     end
-    math -s1 "$frames / max($rt, 0.001)"
+    math -s1 "$frame / max($rt, 0.001)"
 end
 
 set -g files
@@ -142,8 +181,9 @@ end
 set -l n 0
 for f in $files
     set n (math $n + 1)
+    test $n -lt $start; and continue
     set -l name (path basename -- $f)
-    banner "[$n/"(count $files)"] $name"
+    banner "[$n/"(count $files)"] $name   (free RAM "(mem_free)" MiB)"
     set -l probe (ffprobe -v error -show_entries format=format_name -of default=nw=1:nk=1 -- $f 2>&1)
     if test $status -ne 0
         set -l why (string sub -l 60 -- (string replace -- "$f: " "" "$probe[-1]"))
@@ -205,7 +245,9 @@ for f in $files
         end
         echo "    -> $audio"
     end
-    set -a results (printf '%-34s %-40s %-18s %-18s %s' (string sub -l 34 -- $name) (string sub -l 40 -- $desc) (string sub -l 18 -- $hw) (string sub -l 18 -- $sw) $audio)
+    set -l row (printf '%-34s %-40s %-18s %-18s %s' (string sub -l 34 -- $name) (string sub -l 40 -- $desc) (string sub -l 18 -- $hw) (string sub -l 18 -- $sw) $audio)
+    set -a results $row
+    set_color green; echo "result [$n]: $row"; set_color normal   # kept in the scrollback if the shell dies later
     sleep 3   # let the device cool between files
 end
 
