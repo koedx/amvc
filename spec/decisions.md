@@ -148,7 +148,7 @@ Why: The tablet is often without internet, and the clips were already downloaded
 Supersedes: nothing (adds a project principle in CLAUDE.md).
 
 ## D-030 · 2026-11-22
-What: `suite.fish` shows live progress for every decode (frame count and video time, read from ffmpeg's `-progress` output in memory), runs each decode under a watchdog (`timeout`, 40 x the test length + 60 s; hardware decodes 3 x, see D-031) so a hang becomes a FAIL, reports a killed or crashed ffmpeg (signal 9 as probably out of memory, other signals by number) as a FAIL and carries on with the next clip, prints each file's result as soon as it is finished, shows free RAM per file, and has `-s N` to restart at file N.
+What: `suite.fish` shows live progress for every decode (frame count and video time, read from ffmpeg's `-progress` output in memory), runs each decode under a watchdog (`timeout`, 40 x the test length + 60 s) so a hang becomes a FAIL, reports a killed or crashed ffmpeg (signal 9 as probably out of memory, other signals by number) as a FAIL and carries on with the next clip, prints each file's result as soon as it is finished, shows free RAM per file, and has `-s N` to restart at file N.
 Why: The first run on the tablet stopped at the 4th clip and gave no sign of life during a decode, so a crash could not be told from a slow clip, and the results of finished clips were lost with it.
 Supersedes: nothing (extends D-026).
 
