@@ -141,3 +141,8 @@ Supersedes: the conclusion in `04-engine.md` (from D-022's measurements) that no
 What: Storage is treated as scarce everywhere. The app preflights each job and batch against free space (estimate from duration and profile bytes per second, plus a margin; 1 GiB or more stated up front), reserves each `.part` file's remaining size with `fallocate` (keep-size), checks free space at every checkpoint and pauses with a "storage full" reason when low, and writes no intermediate files. Tools follow the same rule: `getclips.fish` preflights, resumes and unpacks the edge tar while downloading; `suite.fish` writes nothing to disk. Benchmarks state that they need an idle device and check the load before starting.
 Why: The tablet has little free space and the test suite crowded it. Running out of space hours into a batch wastes the work; checking first and reserving ahead turns that into a clear message at the start.
 Supersedes: nothing (adds a project principle in CLAUDE.md).
+
+## D-029 · 2026-11-21
+What: Tools work offline whenever the job allows and use the network only for the step that needs it. `getclips.fish` verifies the clips on disk first and finishes without the network when the selected set is complete; it goes online only for missing or damaged clips or with `--update`, and keeps older clip sets (without the edge checksums) usable, checked by size.
+Why: The tablet is often without internet, and the clips were already downloaded with an earlier script; a script that checks the network or the release first would fail for no reason.
+Supersedes: nothing (adds a project principle in CLAUDE.md).
