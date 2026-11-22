@@ -82,6 +82,9 @@ end
 # kill or crash (e.g. out of memory) becomes a FAIL naming the signal, so the suite carries on.
 function time_decode
     set -l limit (math "$secs * 40 + 60")
+    # A hardware decoder that does not support the stream (e.g. 10-bit H.264) can wait forever for
+    # its first frame, so hardware runs get a short limit: a healthy one needs a few seconds.
+    string match -q '*_mediacodec' -- $argv; and set limit (math "max(30, $secs * 3)")
     set -l args -hide_banner -nostdin -loglevel error -nostats -progress pipe:2 $argv
     set_color brblack >&2; echo "    ffmpeg $args   (watchdog $limit s, free RAM "(mem_free)" MiB)" >&2; set_color normal >&2
     set -l frame 0
