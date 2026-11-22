@@ -1,6 +1,6 @@
 # Status
 
-Spec version 0.7.0 · Revision date 2026-11-21. The app is a decode benchmark only (v0.0.2); no converter exists yet. Input test clips are built in CI (`12-test-media.md`).
+Spec version 0.8.0 · Revision date 2026-11-22. The app is a decode benchmark only (v0.0.2); no converter exists yet. Input test clips are built in CI (`12-test-media.md`).
 
 ## UNVERIFIED claims
 - The player shows a "format error" at the end of the calibration clips instead of returning to the list or advancing. Cause unknown (firmware quirk or something in the file). Test: play a file made by the original script; the clips' structure (250 video and 250 audio chunks, `AMV_END_` trailer, header duration 10 s) was checked and looks normal.
@@ -15,10 +15,14 @@ Spec version 0.7.0 · Revision date 2026-11-21. The app is a decode benchmark on
 - amvc's JNI encoder path ignores quality options exactly as the ffmpeg command line does.
 - Real video averages 2 to 4 KB per frame at 160 x 128, giving 310 to 440 MB per hour (synthetic patterns measured only).
 - The player accepts frame rates other than 25 and 30.
-- The 720p H.264 concurrency result (one software decoder on all cores beats every hardware or mixed combination) holds for heavier sources: 1080p, higher bitrates, HEVC. Settled per format by `tools/bench/suite.fish` on the test clips.
+- On 1080p HEVC, VP9 and broadcast H.264, where one hardware decoder beats software alone, a hardware plus software mix beats either alone. Test: `concurrency.fish` on D05, D08, D19.
+- The MediaCodec failures on the 10-bit clips (D04, D06, D09, D11, E18) are hangs, not out-of-memory kills. The summary said KILLED (signal 9) because the watchdog's KILL after TERM gives the same exit code; the fixed `suite.fish` tells them apart. Test: rerun those five clips.
+- The tablet's MediaCodec decoders refuse 8-bit 2160p as well as 10-bit 2160p (only 10-bit was tested; no 8-bit 2160p clip exists).
+- The AV1 clips' audio decodes cleanly (the check flagged only dav1d's harmless frame-size notice). Test: rerun D10-D12 with the fixed `suite.fish`.
+- 8-bit H.264 at 360p, 720p and 1080p (D01-D03) follows the pattern of the other H.264 clips; not yet run in the suite.
+- amvc's own FFmpeg build decodes as fast as Termux's ffmpeg, on which all software measurements were made.
+- Whether bitrate or interlacing must split auto-tune source classes (broadcast 1080i H.264 favoured hardware, lighter 1080p H.264 favoured software).
 - Full conversion with software decoding (decode, downscale and encode sharing the four cores) stays well above the hardware decoder's 95-105 fps on 720p H.264.
-- The tablet's hardware VP9 decoder handles 10-bit (profile 2).
-- Software decoding of 1080p 10-bit AV1 is fast enough on the tablet to be usable (dav1d on 32-bit ARM).
 - The extra software decoders and demuxers keep the APK at an acceptable size.
 - `fallocate` in keep-size mode works on the tablet's internal shared storage and on its SD card (FAT32/exFAT); otherwise only the free-space checks guard against a full disk.
 - A native NEON downscale from the decoder's planes costs only a few milliseconds per 720p frame on the tablet, keeping the CPU path at the decode limit.

@@ -10,8 +10,8 @@
 - MediaTek MT8168B, 4 x Cortex-A53, 32-bit userspace only (`armeabi-v7a`), Android 10 (API 29).
 - About 1.9 GiB RAM, `ro.config.low_ram=true`, no Google services.
 - Video decoders listed in `/vendor/etc/media_codecs*.xml` (2026-11-21): hardware (MediaTek `OMX.MTK.VIDEO.DECODER.*`) for H.264, HEVC, VP9, VP8, MPEG-2, MPEG-4 (including Xvid), H.263, VC-1 and HEIF; software (`c2.android.*`, `OMX.google.*`) for the same families plus AV1. No hardware AV1.
-- Hardware HEVC decode fails on 10-bit (Main10) input. Whether the hardware VP9 decoder handles 10-bit (profile 2) is UNVERIFIED. Nothing on the device decodes 10-bit H.264.
-- On light 720p H.264, ffmpeg's software decoder on all four cores is about twice as fast as the hardware decoder (`04-engine.md`).
+- No MediaCodec decoder on the device decodes 10-bit video: H.264 High 10, HEVC Main 10, VP9 profile 2 and 10-bit AV1 produce no frame and no error (`suite.fish`, 2026-11-22). 2160p streams fail to open; only 10-bit 2160p (HEVC, AV1) was tested, so whether 8-bit 2160p opens is UNVERIFIED. AV1 through MediaCodec is Android's software decoder, about half dav1d's speed.
+- ffmpeg's software decoders on all four cores beat the hardware decoder at 720p and below and on legacy codecs; the hardware decoder wins on 1080p HEVC, VP9 and broadcast H.264 (`04-engine.md`, Measurements).
 - No on-device Gradle builds; APKs are built in GitHub Actions and installed with `pm install` through rish.
 
 ## Other hosts

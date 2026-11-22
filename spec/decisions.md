@@ -156,3 +156,13 @@ Supersedes: nothing (extends D-026).
 What: In `suite.fish`, hardware decodes (ffmpeg `*_mediacodec`) use a short watchdog, 3 x the test length (at least 30 s), instead of the general 40 x + 60 s.
 Why: On the tablet the hardware H.264 decoder given a High 10 clip (D04) never produced a frame or an error, so the first run sat for the full general limit with no output. A stream the hardware cannot decode shows up as a hang, and a working decoder needs only a few seconds.
 Supersedes: the single watchdog length in D-030.
+
+## D-032 · 2026-11-22
+What: On the tablet the decoder choice is expected to differ by source class: software at 720p and below and for legacy codecs, the hardware decoder for 1080p HEVC, VP9 and broadcast H.264, software only for every 10-bit and 2160p source, and dav1d (not Android's software decoder) for AV1. Auto-tune skips hardware decoders whose advertised capabilities do not cover the source, gives every trial a first-frame deadline, and records a decoder that fails to open or misses the deadline as unusable for that class. 10-bit and 2160p sources stay in scope at 0.2-0.7x realtime.
+Why: `suite.fish` on the test clips (decode only, 2026-11-22): software won by 2 to 4 times on 480p H.264, DVD MPEG-2, Xvid and VP8, but lost to the hardware decoder on 1080p HEVC (22 vs 56.6 fps), VP9 (42.4 vs 52) and 1080i H.264 (42.8 vs 59.3). Every MediaCodec decoder produced no frame on 10-bit input and refused 2160p. dav1d decoded 1080p AV1 at 20 fps against 9.5 fps for Android's decoder. 1080p 10-bit decodes at 14-17 fps in software and 2160p at under 4 fps.
+Supersedes: the expectation in D-027 that software decoding generally beats the hardware decoder on the tablet (D-027's rule that software is a full auto-tune candidate stands).
+
+## D-033 · 2026-11-22
+What: `suite.fish` reports an ffmpeg killed by the watchdog (exit 137 at or after the limit) as HUNG, keeping KILLED for kills before the limit; ignores dav1d's 32-bit frame-size notice when checking for errors; labels the hardware column "MediaCodec"; and lists full failure reasons under the summary.
+Why: In the first full run every 10-bit MediaCodec hang was reported as "KILLED (signal 9, probably out of memory)", because `timeout -k` exits 137 when it has to follow TERM with KILL; the AV1 clips' audio was flagged as failed by a harmless notice; on a device without hardware AV1 the "hardware" column showed Android's software decoder; and the summary cut failure reasons to 18 characters.
+Supersedes: the exit-code handling in D-030.

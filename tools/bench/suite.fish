@@ -4,7 +4,10 @@
 # For each file: probes the first video stream, then times ffmpeg decoding (decode only, no
 # scaling or encoding) with the hardware MediaCodec decoder, if ffmpeg has one for the codec,
 # and with ffmpeg's software decoder on all cores. Then checks that every audio stream decodes.
-# The summary gives fps and x realtime per path, or FAIL with the error.
+# The summary gives fps and x realtime per path, or FAIL with the error; full failure reasons
+# are listed under it. The "MediaCodec" column is whatever decoder Android hands ffmpeg's
+# *_mediacodec wrapper: hardware for most codecs, but on a device without hardware AV1 it is
+# Android's own software AV1 decoder (c2.android.av1).
 #
 # usage: fish suite.fish [-t SECONDS] [-s N] [-y] DIR_OR_FILE...   (default: first 10 s of each file)
 #   -s N starts at file number N (to carry on after an interruption; earlier files are skipped).
@@ -33,9 +36,13 @@ for tool in ffmpeg ffprobe
 end
 
 set -g results
+set -g failures
 set -g start 1
 set -q _flag_start; and set start $_flag_start
 set -g wakelock 0
+# stderr lines that are not errors: timestamp warnings, and dav1d's notice on 32-bit ARM that it
+# lowers ffmpeg's frame-size limit (logged at error level, harmless).
+set -g noise 'monotonically|^\s*$|Frame size limit reduced'
 set -g decoders (ffmpeg -hide_banner -decoders 2>/dev/null | string match -r -g '^ \S+ (\S+_mediacodec) ')
 
 function banner
@@ -102,7 +109,7 @@ function time_decode
             case 'fps=*' 'stream_*' 'bitrate=*' 'total_size=*' 'out_time_*' 'dup_frames=*' 'drop_frames=*' 'progress=*'
                 # other progress keys: ignored
             case '*'
-                test -n "$line"; and not string match -qr 'monotonically' -- $line; and set -a errs $line
+                test -n "$line"; and not string match -qr $noise -- $line; and set -a errs $line
         end
     end
     set -l code $pipestatus[1]
@@ -113,7 +120,13 @@ function time_decode
             echo "FAIL: HUNG (watchdog $limit s) at frame $frame"
             return
         case 137
-            echo "FAIL: KILLED (signal 9, probably out of memory) at frame $frame; free RAM "(mem_free)" MiB"
+            # timeout -k exits 137 when the watchdog had to follow TERM with KILL (a hung ffmpeg
+            # ignores TERM), so a 137 at the limit is a hang; earlier it is a real kill (memory).
+            if test (math "floor($rt)") -ge $limit
+                echo "FAIL: HUNG (watchdog $limit s, needed KILL) at frame $frame"
+            else
+                echo "FAIL: KILLED (signal 9 after "(math -s0 $rt)" s, probably out of memory) at frame $frame; free RAM "(mem_free)" MiB"
+            end
             return
         case 134 139 132 135
             echo "FAIL: CRASHED (signal "(math $code - 128)") at frame $frame"
@@ -219,7 +232,7 @@ for f in $files
 
         set -l hwdec (hw_decoder $codec)
         if test -n "$hwdec"
-            echo "  hardware ($hwdec):"
+            echo "  MediaCodec ($hwdec):"
             set hw (time_decode -t $secs -c:v $hwdec -i $f -map 0:v:0 -an -sn -dn -f null -)
         else
             set hw "none"
@@ -240,7 +253,7 @@ for f in $files
         echo "  audio ($naudio streams):"
         set -l args -hide_banner -nostdin -v error -t $secs -i $f -map 0:a -vn -sn -dn -f null -
         set_color brblack; echo "    ffmpeg $args"; set_color normal
-        set -l errs (ffmpeg $args 2>&1 | string match -v -r 'monotonically|^\s*$')
+        set -l errs (ffmpeg $args 2>&1 | string match -v -r $noise)
         if test $pipestatus[1] -ne 0; or test (count $errs) -gt 0
             set audio "FAIL: "(string sub -l 60 -- "$errs[1]")
         else
@@ -248,6 +261,9 @@ for f in $files
         end
         echo "    -> $audio"
     end
+    string match -q 'FAIL*' -- $hw; and set -a failures "$name  MediaCodec: $hw"
+    string match -q 'FAIL*' -- $sw; and set -a failures "$name  software: $sw"
+    string match -q 'FAIL*' -- $audio; and set -a failures "$name  audio: $audio"
     set -l row (printf '%-34s %-40s %-18s %-18s %s' (string sub -l 34 -- $name) (string sub -l 40 -- $desc) (string sub -l 18 -- $hw) (string sub -l 18 -- $sw) $audio)
     set -a results $row
     set_color green; echo "result [$n]: $row"; set_color normal   # kept in the scrollback if the shell dies later
@@ -255,8 +271,13 @@ for f in $files
 end
 
 banner "Summary (decode only, first $secs s of each file)"
-printf '%-34s %-40s %-18s %-18s %s\n' file video "hardware fps" "software fps" audio
+printf '%-34s %-40s %-18s %-18s %s\n' file video "MediaCodec fps" "software fps" audio
 printf '%s\n' $results
+if test (count $failures) -gt 0
+    echo
+    echo "Failures (full reasons):"
+    printf '  %s\n' $failures
+end
 echo
 echo "Paste this summary into the chat."
 release_wakelock

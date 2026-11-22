@@ -20,8 +20,10 @@ The decoder renders onto a GPU surface; a shader trims and area-averages (an N x
 ## Pipeline auto-tune
 On first use of each source class (codec, bit depth, resolution band), the engine runs a short timed trial of each candidate pipeline and decoder, and caches the fastest in `device_profile`. The user can override the choice in engine tuning.
 
+A hardware decoder is skipped without a trial when its advertised capabilities (profiles and levels, supported sizes) do not cover the source. Every trial has a first-frame deadline of a few seconds: on the tablet, a 10-bit stream given to a hardware decoder produces neither a frame nor an error. A decoder that fails to open or misses the deadline is recorded as unusable for that source class, so the trial is not repeated. On the tablet the expected winners differ by class (Measurements), which is why the choice is made per class and not once per device. Whether bitrate or interlacing must also split classes is UNVERIFIED (broadcast 1080i H.264 favoured the hardware decoder, lighter 1080p H.264 favoured software).
+
 ## Software decoding
-FFmpeg demuxes and decodes in software and feeds the same downscale and encoders. It is used when no hardware decoder exists for the codec or profile (on the tablet: AV1, 10-bit H.264, 10-bit HEVC; see `01-target-devices.md`), when a hardware decoder fails, and whenever auto-tune finds it faster. On the tablet, software H.264 decoding on all four cores ran twice as fast as the hardware decoder on 720p H.264 (see Measurements). Whether software stays ahead at 1080p, at higher bitrates and for HEVC is UNVERIFIED; `tools/bench/suite.fish` measures it per test clip.
+FFmpeg demuxes and decodes in software and feeds the same downscale and encoders. It is used when no hardware decoder handles the source (on the tablet: every 10-bit source, 2160p, AV1, and codecs without a hardware decoder such as WMV 1/2 and MJPEG; see `01-target-devices.md`), when a hardware decoder fails, and whenever auto-tune finds it faster. On the tablet, which path is faster depends on the source (see Measurements): software on all four cores wins by 2 to 4 times at 720p and below and on legacy codecs, and by about 1.2 times on lighter 1080p H.264; the hardware decoder wins on 1080p HEVC (2.6 times), 1080p VP9 (1.2 times) and broadcast 1080i H.264 (1.4 times). AV1 is decoded with dav1d, which ran twice as fast as Android's own software AV1 decoder. The measurements are from Termux's ffmpeg; whether amvc's own build decodes as fast is UNVERIFIED.
 
 ## Own AMV muxer
 FFmpeg's AMV muxer writes the header first and the sizes and duration only at the end, and it cannot reopen a partial file. amvc therefore writes the container itself (a small, fixed format), so a `.part` file can be truncated to a checkpoint and continued. FFmpeg supplies codecs, software decode and resampling only.
@@ -43,7 +45,7 @@ Conversion is limited by decoding, not encoding (see Measurements), and hardware
 - extra hardware decoder instances, if the decoder block has spare capacity (UNVERIFIED);
 - software decoders on the idle cores, in parallel with the hardware decoder (UNVERIFIED gain).
 
-Measured on 720p H.264 (2026-11-21, see Measurements): one software decoder on all cores gave the highest total; two hardware decoders gave 49% more than one but still less than software alone, and every hardware plus software mix was slower than software alone (the hardware path's copy to CPU memory competes for CPU time and memory bandwidth). Whether this holds for heavier sources is UNVERIFIED.
+Measured on 720p H.264 (2026-11-21, see Measurements): one software decoder on all cores gave the highest total; two hardware decoders gave 49% more than one but still less than software alone, and every hardware plus software mix was slower than software alone (the hardware path's copy to CPU memory competes for CPU time and memory bandwidth). On 1080p HEVC, VP9 and broadcast H.264, where one hardware decoder beats software alone, a hardware plus software mix may beat either; UNVERIFIED (`concurrency.fish` on clips D05, D08, D19).
 
 Speed modes (Medium, Fast, Turbo) set upper limits. Within them the engine adds one job at a time while total frames per second keeps rising, and backs off when it stops rising or thermal status worsens. Parallel hardware decoders never exceed the device's reported maximum instances. `tools/bench/concurrency.fish` measures what the device gains from each combination.
 
@@ -72,10 +74,42 @@ Decode only through Termux ffmpeg, several streams at once (`concurrency.fish`, 
 | hardware + software (3 threads) | 65.4 + 101.3 | 130.9 | 5.46 |
 | hardware x2 + software (2 threads) | 46 + 45.7 + 45.1 | 135.3 | 5.64 |
 
-The source is light (720p, about 1 Mbps, x264 with 2 reference frames), close to the best case for software decoding, whose cost grows with resolution and bitrate. Heavier sources are measured with the test clips.
+The source is light (720p, about 1 Mbps, x264 with 2 reference frames), close to the best case for software decoding, whose cost grows with resolution and bitrate. Heavier sources are measured with the test clips (next table).
+
+Decode only per test clip (`suite.fish`, first 10 s of each clip, 2026-11-22). "MediaCodec" is ffmpeg's `*_mediacodec` wrapper: the MediaTek hardware decoder, except for AV1, where Android hands it its own software decoder. "No frame" means the decoder produced nothing before the watchdog (the summary called it KILLED; see `status.md`). Clips D01-D03 (8-bit H.264 at 360p, 720p, 1080p) were not in this run.
+
+| Clip | Source | MediaCodec fps (x realtime) | Software fps, all cores (x realtime) |
+|---|---|---|---|
+| D04 | H.264 High 10, 1080p | no frame | 16.1 (0.7) |
+| D05 | HEVC Main, 1080p | 56.6 (2.4) | 22 (0.9) |
+| D06 | HEVC Main 10, 1080p | no frame | 17 (0.7) |
+| D07 | HEVC Main 10 HDR10, 2160p | fails to open | 3.7 (0.2) |
+| D08 | VP9 profile 0, 1080p | 52 (2.2) | 42.4 (1.8) |
+| D09 | VP9 profile 2 (10-bit), 1080p | no frame | 33.9 (1.4) |
+| D10 | AV1 8-bit, 1080p | 9.5 (0.4), Android software | 20 (0.8), dav1d |
+| D11 | AV1 10-bit, 1080p | no frame | 14.4 (0.6) |
+| D12 | AV1 10-bit, 2160p | fails to open | 3.8 (0.2) |
+| D13 | MPEG-2 DVD, 720 x 480 interlaced | 80.4 (2.7) | 296.4 (9.9) |
+| D14 | Xvid, 640 x 352 | 101.1 (4) | 428.8 (17.2) |
+| D15 | WMV 8, 640 x 360 | none | 242.3 (9.7) |
+| D16 | H.263, 176 x 144 | none in ffmpeg | 439.8 (29.3) |
+| D17 | MJPEG, 640 x 480 | none | 227.1 (7.6) |
+| D18 | VP8, 640 x 360 | 96.9 (3.9) | 359.8 (14.4) |
+| D19 | H.264 High, 1080i broadcast TS | 59.3 (2) | 42.8 (1.4) |
+| E03 | H.264, 1440 x 1080 anamorphic | 66.7 (2.7) | 88.1 (3.5) |
+| E04 | H.264, 1080p with baked-in letterbox | 58.5 (2.3) | 71.6 (2.9) |
+| E05 | H.264, 1920 x 800 | 67 (2.7) | 86.1 (3.4) |
+| E07 | H.264, 854 x 480, 23.976 fps | 92.1 (3.8) | 201 (8.4) |
+| E08 | H.264, 854 x 480, 59.94 fps | 111.5 (1.9) | 312.6 (5.2) |
+| E18 | HEVC Main 10 HLG, 1080p, iPhone style | no frame | 15.4 (0.5) |
+| E19-E29 | H.264, VP8 or MPEG-2 at 320 x 180 | 118-122 (4.8) | 486-593 (19-24) |
+
+Audio decoded on every clip, for every codec in the set (AAC up to 7.1, AC-3, DTS, TrueHD, FLAC 7.1 96 kHz, PCM 24-bit 96 kHz, Vorbis 5.1, MP2, MP3, Opus 7.1, ALAC). The AV1 clips' audio check reported only dav1d's notice that it lowers the frame-size limit on 32-bit ARM, which is logged at error level and is harmless. Damaged clips: E30 (truncated) decodes up to the cut and reports the premature end; E31 (MP4 without its index) cannot be opened; E32 (garbage in the middle) decodes without a reported error.
 
 Conclusions:
-- The hardware decoder limits one stream to about 95-105 fps for 720p H.264 (about 4.3x realtime for 24 fps video). Software decoding on all cores reaches about 193 fps on the same file, decode only; full conversion with downscale and encode on the same cores is UNVERIFIED.
+- The hardware decoder limits one stream to about 95-105 fps for 720p H.264 (about 4.3x realtime for 24 fps video), about 120 fps even at 320 x 180 (a fixed cost per frame), and 52-67 fps at 1080p. Software decoding on all cores reaches about 193 fps on the 720p file, decode only; full conversion with downscale and encode on the same cores is UNVERIFIED.
+- Software decoding is faster at 720p and below and on every legacy codec; the hardware decoder is faster on 1080p HEVC, VP9 and broadcast H.264. Auto-tune per source class captures both.
+- 10-bit and 2160p sources decode in software only. 1080p 10-bit runs at 0.5-0.7x realtime for H.264, HEVC and AV1 (VP9 profile 2: 1.4x), and 2160p at 0.2x: a one-hour 2160p file takes about five hours to decode alone. These convert, slowly, as D-025 intends.
 - Encoding is not a bottleneck at either size.
 - The original script with amvc's geometry runs at the hardware decoder's limit. A single-stream speed-up over it is available on light sources by decoding in software on all cores. The app's other gains come from resume, batch handling and fewer wasted frames on high-frame-rate sources.
 - The GPU path, as implemented, stalls on the per-frame GPU round trip.
