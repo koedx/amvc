@@ -176,3 +176,8 @@ Supersedes: the source class (codec, bit depth, resolution band) in D-032 and `0
 What: Display-rotation tags are always applied (picture upright, no option to ignore them); trimming and fitting work on the upright picture, and the rotation happens inside the downscale pass.
 Why: Phone videos (E01, E18) store landscape frames with a rotation tag; ignoring it shows them sideways, and no use for a sideways picture is known. Reading the planes in rotated order during the downscale costs nothing extra.
 Supersedes: nothing (settles an open question in `status.md`).
+
+## D-036 · 2026-11-23
+What: Sources with non-square pixels are always handled at their display shape (stored size times sample aspect ratio), with no option; the container's sample aspect ratio wins over the stream's when they disagree.
+Why: DVD (D13) and HDV (E03) store frames narrower than they display; using the stored shape squeezes the picture. The downscale already scales each axis separately, so it costs nothing. Preferring the container's value follows ffmpeg and common players.
+Supersedes: nothing (settles an open question in `status.md`).

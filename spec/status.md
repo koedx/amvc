@@ -30,7 +30,6 @@ Spec version 0.8.1 · Revision date 2026-11-23. The app is a decode benchmark on
 - Whether the Clip Sport player resumes cleanly from truncated-and-continued files (expected, since it plays finished files only).
 - Whether native 64-bit builds are needed beyond the tablet's 32-bit target (included anyway, see D-004).
 - Input handling the test clips exercise but the spec does not settle yet:
-  - anamorphic pixels (D13, E03): use the display aspect ratio, presumably;
   - interlaced sources (D13, D19): which deinterlacer, and whether to detect interlacing or trust the flags;
   - HDR sources (D07, E18): tone-map to SDR, and with what;
   - downmix of 5.1 and 7.1 to mono: coefficients, and keeping the centre channel;
