@@ -11,6 +11,8 @@
 
 Interlaced sources are not deinterlaced by a filter. Each field is a picture of its own with its own timestamp (twice the frame rate, e.g. 59.94 for 29.97i); step 4 reads only that field's lines, and step 3 keeps the field nearest each output slot. One field still has far more lines than the output (240 for DVD, 540 for 1080i, against at most 128), so nothing visible is lost and motion has no double image, and the downscale reads half the lines. Interlacing is taken from the flags: the stream's field order from the probe, and the per-frame flag where the software decoder supplies one; content is not analysed. Soft-telecined film (flagged progressive) is treated as progressive.
 
+The downscale reads 8-bit and 10-bit planes. HDR sources (PQ or HLG transfer, BT.2020 colour) are always tone-mapped to SDR BT.709, with no option, after the downscale at output size, so the cost per frame is negligible: Y'CbCr to R'G'B', the source curve (PQ, or HLG with its system gamma for a 1000-nit display) to linear light, the BT.2390 EETF from the source peak (HDR10 metadata MaxCLL or mastering-display peak; 1000 nits when absent) to 100 nits, BT.2020 to BT.709 with gamut clipping, BT.709 curve, back to Y'CbCr. The curves are lookup tables. Dolby Vision with an HDR10 or HLG base layer is converted from that base layer; Dolby Vision without one (profile 5) stops with a message. Whether the result looks right on the player is UNVERIFIED (D07, E18).
+
 The decoder for each source is chosen per source class by auto-tune (below) from what the device lists for the codec, hardware or software, unless the user's engine tuning says otherwise (`11-profiles-tuning.md`).
 
 ## Input coverage
