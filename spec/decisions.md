@@ -166,3 +166,8 @@ Supersedes: the expectation in D-027 that software decoding generally beats the 
 What: `suite.fish` reports an ffmpeg killed by the watchdog (exit 137 at or after the limit) as HUNG, keeping KILLED for kills before the limit; ignores dav1d's 32-bit frame-size notice when checking for errors; labels the hardware column "MediaCodec"; and lists full failure reasons under the summary.
 Why: In the first full run every 10-bit MediaCodec hang was reported as "KILLED (signal 9, probably out of memory)", because `timeout -k` exits 137 when it has to follow TERM with KILL; the AV1 clips' audio was flagged as failed by a harmless notice; on a device without hardware AV1 the "hardware" column showed Android's software decoder; and the summary cut failure reasons to 18 characters.
 Supersedes: the exit-code handling in D-030.
+
+## D-034 · 2026-11-23
+What: An auto-tune source class is codec, bit depth, resolution band and bitrate band (bits per pixel per frame), with two bitrate bands per resolution until more sources are measured.
+Why: The `suite.fish` rerun added D01-D03 and confirmed the 10-bit MediaCodec failures as hangs (frame 0, ffmpeg ignored TERM). At 1080p H.264 the faster decoder flips with bitrate: software won at about 1 Mbps (E03-E05, 1.2-1.3 times) and hardware at 5 Mbps (D03, 54.8 vs 42.4 fps) and 8 Mbps (D19), so interlacing was not the cause and a class without bitrate would cache the wrong decoder for half these files.
+Supersedes: the source class (codec, bit depth, resolution band) in D-032 and `04-engine.md`.
