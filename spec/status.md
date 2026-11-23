@@ -24,6 +24,7 @@ Spec version 0.8.1 · Revision date 2026-11-23. The app is a decode benchmark on
 - `fallocate` in keep-size mode works on the tablet's internal shared storage and on its SD card (FAT32/exFAT); otherwise only the free-space checks guard against a full disk.
 - A native NEON downscale from the decoder's planes costs only a few milliseconds per 720p frame on the tablet, keeping the CPU path at the decode limit.
 - The GPU path could reach the decode limit with pipelining (several frames in flight); not pursued while the CPU path is at the limit.
+- The mono downmix keeps dialogue clear and the peak limiter is inaudible on the player (D03, E19-E28: beep on the centre channel audible).
 - Tone-mapped HDR sources (D07, E18) look natural on the player: brightness, skin tones, no washed-out or clipped highlights.
 - A 15 fps floor and a light-denoise cap are watchable on the player; denoise saves a useful share of bytes.
 
@@ -31,7 +32,6 @@ Spec version 0.8.1 · Revision date 2026-11-23. The app is a decode benchmark on
 - Whether the Clip Sport player resumes cleanly from truncated-and-continued files (expected, since it plays finished files only).
 - Whether native 64-bit builds are needed beyond the tablet's 32-bit target (included anyway, see D-004).
 - Input handling the test clips exercise but the spec does not settle yet:
-  - downmix of 5.1 and 7.1 to mono: coefficients, and keeping the centre channel;
   - several audio tracks (E13): the default track, the first, or a language preference;
   - baked-in black bars (E04): detect and crop, or keep;
   - audio-only files and MP3s with cover art (E11, E12): reject, or convert with a black or still picture;

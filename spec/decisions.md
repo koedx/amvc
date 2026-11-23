@@ -191,3 +191,8 @@ Supersedes: nothing (settles an open question in `status.md`).
 What: HDR sources are always tone-mapped to SDR BT.709 after the downscale, using the BT.2390 EETF from the source peak (HDR10 metadata, 1000 nits by default) to 100 nits, with gamut conversion and clipping from BT.2020; HLG gets its 1000-nit system gamma first. Dolby Vision uses its HDR10 or HLG base layer; profile 5 (no base layer) is unsupported. The downscale reads 10-bit planes.
 Why: The player and AMV are SDR; HDR shown as-is looks grey and washed out. BT.2390 is the ITU reference curve and the default in libplacebo and mpv, keeping midtones natural and rolling highlights off. At output size (about 16,000 pixels per frame) the per-pixel work is negligible. Profile 5 needs Dolby's reshaping, which amvc does not carry.
 Supersedes: nothing (settles an open question in `status.md`).
+
+## D-039 · 2026-11-23
+What: Multichannel audio is downmixed to mono with the file's own downmix levels when present, otherwise ITU BS.775 folded to mono (centre 0.707, fronts 0.5, surrounds 0.354, 7.1 surrounds 0.25 each); LFE is dropped; no normalising scale-down, a fast peak limiter instead.
+Why: AMV audio is mono, and film dialogue sits mostly in the centre channel. Normalising the matrix to its coefficient sum (about 2.4) would cut dialogue to about 30% of its level; peaks that sum past full scale are rare, so limiting only those keeps dialogue loud. The player's earbuds cannot reproduce LFE rumble.
+Supersedes: nothing (settles an open question in `status.md`).
