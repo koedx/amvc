@@ -181,3 +181,8 @@ Supersedes: nothing (settles an open question in `status.md`).
 What: Sources with non-square pixels are always handled at their display shape (stored size times sample aspect ratio), with no option; the container's sample aspect ratio wins over the stream's when they disagree.
 Why: DVD (D13) and HDV (E03) store frames narrower than they display; using the stored shape squeezes the picture. The downscale already scales each axis separately, so it costs nothing. Preferring the container's value follows ffmpeg and common players.
 Supersedes: nothing (settles an open question in `status.md`).
+
+## D-037 · 2026-11-23
+What: Interlaced sources are handled as fields: each field is a picture with its own timestamp, the downscale reads only that field's lines, and frame-rate conversion keeps the field nearest each output slot. No deinterlacing filter; interlacing is taken from the stream and frame flags, not detected from content.
+Why: Downscaling a woven frame blends two moments into a double image on motion. A single field has 240 (DVD) or 540 (1080i) lines against at most 128 output rows, so a quality deinterlacer (yadif, bwdif) would add CPU cost with no visible gain, and reading one field halves the lines read. Content detection costs CPU and the clips' flags are reliable.
+Supersedes: nothing (settles an open question in `status.md`).

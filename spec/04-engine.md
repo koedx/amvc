@@ -9,6 +9,8 @@
 6. Audio: decode, resample to 22050 Hz mono, encode with FFmpeg's AMV ADPCM encoder.
 7. Write interleaved chunks with amvc's own AMV muxer (see below).
 
+Interlaced sources are not deinterlaced by a filter. Each field is a picture of its own with its own timestamp (twice the frame rate, e.g. 59.94 for 29.97i); step 4 reads only that field's lines, and step 3 keeps the field nearest each output slot. One field still has far more lines than the output (240 for DVD, 540 for 1080i, against at most 128), so nothing visible is lost and motion has no double image, and the downscale reads half the lines. Interlacing is taken from the flags: the stream's field order from the probe, and the per-frame flag where the software decoder supplies one; content is not analysed. Soft-telecined film (flagged progressive) is treated as progressive.
+
 The decoder for each source is chosen per source class by auto-tune (below) from what the device lists for the codec, hardware or software, unless the user's engine tuning says otherwise (`11-profiles-tuning.md`).
 
 ## Input coverage
