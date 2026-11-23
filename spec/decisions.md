@@ -171,3 +171,8 @@ Supersedes: the exit-code handling in D-030.
 What: An auto-tune source class is codec, bit depth, resolution band and bitrate band (bits per pixel per frame), with two bitrate bands per resolution until more sources are measured.
 Why: The `suite.fish` rerun added D01-D03 and confirmed the 10-bit MediaCodec failures as hangs (frame 0, ffmpeg ignored TERM). At 1080p H.264 the faster decoder flips with bitrate: software won at about 1 Mbps (E03-E05, 1.2-1.3 times) and hardware at 5 Mbps (D03, 54.8 vs 42.4 fps) and 8 Mbps (D19), so interlacing was not the cause and a class without bitrate would cache the wrong decoder for half these files.
 Supersedes: the source class (codec, bit depth, resolution band) in D-032 and `04-engine.md`.
+
+## D-035 · 2026-11-23
+What: Display-rotation tags are always applied (picture upright, no option to ignore them); trimming and fitting work on the upright picture, and the rotation happens inside the downscale pass.
+Why: Phone videos (E01, E18) store landscape frames with a rotation tag; ignoring it shows them sideways, and no use for a sideways picture is known. Reading the planes in rotated order during the downscale costs nothing extra.
+Supersedes: nothing (settles an open question in `status.md`).
