@@ -25,7 +25,14 @@ Each topic file states the **current design only** and is edited in place. Histo
 
 ## Phases
 - v0.0.x: decode benchmark, Termux baseline, calibration clips, input test clips (current)
-- v0.1: engine, single file, resume, progress
-- v0.2: batch, naming templates, job queue
+- v0.1: engine, single file, resume, progress. Build order, one commit per step with CI green before the next:
+  1. FFmpeg + dav1d build in CI (pinned latest stable, SHA-256 checked; armeabi-v7a and arm64-v8a with NEON; LGPL; static into `libamvc.so`; cached by build-script hash); report APK size.
+  2. JNI to FFmpeg's AMV video and audio encoders; CI checks byte-identical output against the ffmpeg command line.
+  3. AMV muxer in Kotlin (header, interleaved chunks, duration, trailer, reopen and truncate to a checkpoint); native `fallocate` keep-size; JVM tests byte-compare with FFmpeg's AMV muxer.
+  4. Native NEON downscale (8/10-bit planes, strides, rotation, pixel shape, field selection, capped trim, borders, limited to full range, HDR tone-map at output size) with a scalar C version tested on the CI host; tablet timing in the app's bench screen.
+  5. Decode front ends: FFmpeg probe for everything; hardware video via MediaExtractor + MediaCodec; software video demuxed and decoded natively; audio always through FFmpeg (downmix, limiter, resample).
+  6. Job: frame-rate conversion, interleave, 5 s checkpoints (fsync before the row), Room resume, foreground service with Pause and Cancel, single-file preflight (storage, audio track, damage policy), minimal screen (file, output folder, Start, Pause, Resume, progress) beside the bench tab.
+  Then the tablet verification: convert the clip set and play it on the player. Decoder choice in v0.1 is a rule (advertised capabilities, first-frame deadline, software fallback, D-032 and D-034 winners) with a per-file override; timed auto-tune comes with v0.2. Not in v0.1: batch, naming, queue, Analyze, GPU path, several files at once.
+- v0.2: batch, naming templates, job queue, timed pipeline auto-tune, concurrency
 - v0.3: Analyze panel and estimates
 - v0.4: polish
