@@ -12,7 +12,7 @@ About every 5 seconds of output (a profile setting):
 Invariant: the database never points past what is on disk.
 
 ## Resume
-1. Verify the source fingerprint (size, modified time, hash of the first and last blocks). A mismatch stops the resume and asks the user.
+1. Verify the source fingerprint (size, modified time, hash of the first and last blocks). A mismatch sets the item aside as "needs attention" (the batch carries on; `06-batch-naming.md`), and the user chooses Restart or Skip there.
 2. Truncate the `.part` file to the checkpoint's byte offset.
 3. Seek the source to the keyframe at or before the checkpoint time, decode and discard up to the checkpoint frame.
 4. Continue appending pairs, then write the trailer and duration.
@@ -47,6 +47,6 @@ Each source maps to one expected output path via the naming template.
 Pairing a partial with its source:
 1. Database record present: use its fingerprint and checkpoint.
 2. No record: walk the file's chunks to the last complete pair, check the header size, frame rate and audio settings against the current profile, then render the source frame at that position and compare it to the file's last frame.
-3. All checks pass: resume automatically. Otherwise mark a conflict with the choices Restart, Skip, Delete.
+3. All checks pass: resume automatically. Otherwise the conflict goes to the preflight review with the choices Restart, Skip, Delete.
 
 `.part` files with no matching source are listed as orphans for cleanup.
