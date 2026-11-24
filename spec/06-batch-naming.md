@@ -4,6 +4,7 @@
 - The user picks an input folder; subfolders are included.
 - The output folder mirrors the input tree.
 - Files are scanned by content type, not by a fixed extension list; existing `.amv` files are skipped.
+- Audio-only files are skipped entirely, with no option to convert them: files with no video stream, and files whose only picture is cover art (an attached picture, as in MP3 and M4A). They are never copied or touched; the preflight review lists them as skipped so the user is told.
 - Delete-originals is opt-in per job, off by default, and applies only after a verified successful conversion.
 - Source files are never renamed.
 
@@ -11,6 +12,7 @@
 Before a job or batch starts, amvc reads every file's metadata (streams, codecs, flags, languages, duration; no decoding, seconds per file) and collects everything that needs the user into one review screen, so the run afterwards needs no input:
 - audio track choices that need confirmation (`04-engine.md`, Audio track);
 - unreadable or unsupported files (for example Dolby Vision profile 5);
+- audio-only files, listed for information as skipped (no answer needed);
 - outputs that already exist, under the job's conflict policy;
 - the storage estimate (`05-resume-state.md`).
 

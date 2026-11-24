@@ -211,3 +211,8 @@ Supersedes: nothing (settles an open question in `status.md`).
 What: Baked-in black bars are kept (no detection or cropping), and the side trim toward 64:45 removes at most 20% of the width (a profile setting), letterboxing anything wider.
 Why: The uncapped trim would cut 41% of a 2.40:1 picture's width and could cut people out of frame; cropping detected bars first would make letterboxed films hit that too. In the square window, bars already in the frame take no area the picture could use, so with the cap a letterboxed 16:9 file and a bare 2.40:1 file give the same output, and detection (CPU cost, misfires on dark scenes) gains nothing.
 Supersedes: the uncapped side trim in `03-geometry.md` (inherited from the original script).
+
+## D-043 · 2026-11-24
+What: Audio-only files (no video stream, or only cover art as an attached picture) are skipped entirely, with no option to convert them; the preflight review lists them as skipped.
+Why: The user's MP3s and cover art are already handled outside amvc; an AMV of an audio file would only be a worse copy (22 kHz mono ADPCM). Listing them keeps a skip from going unnoticed.
+Supersedes: nothing (settles an open question in `status.md`; narrows D-025's "any file" to files with real video).

@@ -18,7 +18,7 @@ Audio track: the job's preferred language (default English) wins: among tracks i
 The decoder for each source is chosen per source class by auto-tune (below) from what the device lists for the codec, hardware or software, unless the user's engine tuning says otherwise (`11-profiles-tuning.md`).
 
 ## Input coverage
-The goal is maximum compatibility: any file that amvc's FFmpeg build can demux and decode converts, whatever its codec, bit depth, resolution or container. The user will usually pick the cheapest available source (8-bit H.264 at 720p or 360p), but 1080p and 2160p 10-bit AV1 or HEVC, legacy formats (MPEG-2, Xvid, WMV, H.263, MJPEG) and odd files must work too, only slower. `12-test-media.md` lists the clips that check this.
+The goal is maximum compatibility: any file that amvc's FFmpeg build can demux and decode converts, whatever its codec, bit depth, resolution or container. The user will usually pick the cheapest available source (8-bit H.264 at 720p or 360p), but 1080p and 2160p 10-bit AV1 or HEVC, legacy formats (MPEG-2, Xvid, WMV, H.263, MJPEG) and odd files must work too, only slower. Audio-only files are out of scope (`06-batch-naming.md`). `12-test-media.md` lists the clips that check this.
 
 ## Optional GPU path
 The decoder renders onto a GPU surface; a shader trims and area-averages (an N x N grid of bilinear taps per output pixel); only the small frame is read back. On the tablet it measured less than half the speed of the CPU path (see Measurements), so it is not the default. It stays available for devices where auto-tune finds it faster.
