@@ -32,7 +32,6 @@ Spec version 0.8.1 · Revision date 2026-11-23. The app is a decode benchmark on
 - Whether the Clip Sport player resumes cleanly from truncated-and-continued files (expected, since it plays finished files only).
 - Whether native 64-bit builds are needed beyond the tablet's 32-bit target (included anyway, see D-004).
 - Input handling the test clips exercise but the spec does not settle yet:
-  - several audio tracks (E13): the default track, the first, or a language preference;
   - baked-in black bars (E04): detect and crop, or keep;
   - audio-only files and MP3s with cover art (E11, E12): reject, or convert with a black or still picture;
   - damaged files (E30-E32): convert what is readable, or stop with a message.

@@ -8,6 +8,7 @@ Principles and invariants only. Details live in `spec/`.
 - Never overwrite an existing output by default. Never delete an original unless the job opted in and the output was verified.
 - Never rename or modify source files.
 - Pause, cancel, crash and reboot recover through one resume path.
+- A batch never waits for user input mid-run: every decision it needs is collected in a preflight review before it starts, and anything that arises later follows a policy chosen up front or sets that file aside while the batch continues.
 - Look and feel: current Material 3 conventions, stable releases only.
 - The tablet (armeabi-v7a, low RAM, API 29) is the primary target; other devices are detected and optimized for at runtime.
 - Storage is scarce on the tablet. Anything that writes a lot (the app, tools, scripts) checks free space before starting and states what it needs (up front when 1 GiB or more; a qualified estimate when the exact figure is unknown), reserves large outputs ahead, streams instead of writing intermediate files, and deletes temporary files as soon as they are no longer needed.

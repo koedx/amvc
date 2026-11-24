@@ -196,3 +196,13 @@ Supersedes: nothing (settles an open question in `status.md`).
 What: Multichannel audio is downmixed to mono with the file's own downmix levels when present, otherwise ITU BS.775 folded to mono (centre 0.707, fronts 0.5, surrounds 0.354, 7.1 surrounds 0.25 each); LFE is dropped; no normalising scale-down, a fast peak limiter instead.
 Why: AMV audio is mono, and film dialogue sits mostly in the centre channel. Normalising the matrix to its coefficient sum (about 2.4) would cut dialogue to about 30% of its level; peaks that sum past full scale are rare, so limiting only those keeps dialogue loud. The player's earbuds cannot reproduce LFE rumble.
 Supersedes: nothing (settles an open question in `status.md`).
+
+## D-040 · 2026-11-23
+What: A batch never waits for user input mid-run. A preflight review reads every file's metadata before the start and collects all decisions (audio tracks, unreadable or unsupported files, existing outputs, storage) on one screen, grouped by identical situation; answers are stored with the job. Files that changed since preflight, and problems found during conversion, follow a policy chosen up front or are set aside as "needs attention" while the batch continues. Storage running out still pauses the batch. Added to CLAUDE.md as a principle.
+Why: The user wants to answer everything once and leave a long batch running; a question that appears hours in would stall it while nobody is watching. Metadata reads take seconds per file, so asking up front is cheap.
+Supersedes: nothing.
+
+## D-041 · 2026-11-23
+What: Audio track choice: the job's preferred language (default English), and among those the default-flagged track, otherwise the first; a single-track file uses its track whatever the language; with several tracks and none matching (untagged counts as not matching), the preflight review asks, suggesting the default track. Commentary and audio-description tracks are never picked automatically; Analyze can override per file.
+Why: The user watches in English and wants to confirm any file without an English track instead of silently getting another language. Single-track files have no choice to make, and many rips leave the language untagged, so asking for them would only add noise.
+Supersedes: nothing (settles an open question in `status.md`).
