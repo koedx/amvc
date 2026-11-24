@@ -1,6 +1,6 @@
 # Status
 
-Spec version 0.8.1 · Revision date 2026-11-23. The app is a decode benchmark only (v0.0.2); no converter exists yet. Input test clips are built in CI (`12-test-media.md`).
+Spec version 0.9.0 · Revision date 2026-11-24. The app is a decode benchmark only (v0.0.2); no converter exists yet. Input test clips are built in CI (`12-test-media.md`).
 
 ## UNVERIFIED claims
 - The player shows a "format error" at the end of the calibration clips instead of returning to the list or advancing. Cause unknown (firmware quirk or something in the file). Test: play a file made by the original script; the clips' structure (250 video and 250 audio chunks, `AMV_END_` trailer, header duration 10 s) was checked and looks normal.
@@ -25,11 +25,10 @@ Spec version 0.8.1 · Revision date 2026-11-23. The app is a decode benchmark on
 - A native NEON downscale from the decoder's planes costs only a few milliseconds per 720p frame on the tablet, keeping the CPU path at the decode limit.
 - The GPU path could reach the decode limit with pipelining (several frames in flight); not pursued while the CPU path is at the limit.
 - The mono downmix keeps dialogue clear and the peak limiter is inaudible on the player (D03, E19-E28: beep on the centre channel audible).
+- Damaged sources (E30, E32) convert up to the damage or around it with sync intact, and the decode-error count reflects what is visible.
 - Tone-mapped HDR sources (D07, E18) look natural on the player: brightness, skin tones, no washed-out or clipped highlights.
 - A 15 fps floor and a light-denoise cap are watchable on the player; denoise saves a useful share of bytes.
 
 ## Open questions
 - Whether the Clip Sport player resumes cleanly from truncated-and-continued files (expected, since it plays finished files only).
 - Whether native 64-bit builds are needed beyond the tablet's 32-bit target (included anyway, see D-004).
-- Input handling the test clips exercise but the spec does not settle yet:
-  - damaged files (E30-E32): convert what is readable, or stop with a message.

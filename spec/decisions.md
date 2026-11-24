@@ -216,3 +216,8 @@ Supersedes: the uncapped side trim in `03-geometry.md` (inherited from the origi
 What: Audio-only files (no video stream, or only cover art as an attached picture) are skipped entirely, with no option to convert them; the preflight review lists them as skipped.
 Why: The user's MP3s and cover art are already handled outside amvc; an AMV of an audio file would only be a worse copy (22 kHz mono ADPCM). Listing them keeps a skip from going unnoticed.
 Supersedes: nothing (settles an open question in `status.md`; narrows D-025's "any file" to files with real video).
+
+## D-044 · 2026-11-24
+What: Damaged files: those that cannot be opened are listed in the preflight review and skipped (no repair). Readable damaged sources follow a per-job policy, default "Convert what is readable": broken frames dropped with the previous frame repeated, audio gaps filled with silence, truncated files ending where the data ends, the item finishing as "done with warnings" with converted share and decode-error count, output under its normal name. The alternative "Set aside" marks the item needs-attention and deletes the partial output. Delete-originals never applies after warnings.
+Why: Under D-040 damage found mid-run cannot wait for an answer, so the response is chosen up front. Most damage (E30 truncated, E32 garbage in the middle) still leaves most of the file watchable; reporting the converted share keeps it visible. An output from a damaged source is not a verified complete conversion, so the original must stay. Repairing an MP4 without its index needs a reference file from the same device and is out of scope.
+Supersedes: nothing (settles the last input-handling question in `status.md`).
