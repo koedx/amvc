@@ -16,9 +16,10 @@ Verified on the Clip Sport (calibration clips, 2026-11-21): the yellow window bo
 3. The output frame size never changes within a profile.
 4. Everything outside the visible window is black.
 5. The source is scaled to fit inside the visible window, keeping its aspect ratio. Remaining space is black (letterbox above and below, pillarbox at the sides).
-6. Sources wider than 64:45 (about 1.42:1) have their sides trimmed down to 64:45 before fitting. For 16:9 this removes 20% of the width. This reproduces the original script's behavior and is a profile setting.
-7. Frame rate is reduced to the profile rate before scaling, so no work is spent on frames that will be dropped.
-8. Scaling: area average, in native NEON code on the CPU path (hardware and software decoding alike) or in a shader on the optional GPU path (see `04-engine.md`).
+6. Sources wider than 64:45 (about 1.42:1) have their sides trimmed toward 64:45 before fitting, removing at most 20% of the width (exactly the 16:9 amount); anything still wider is letterboxed for the rest. A 2.40:1 source thus loses 20% of its width, not 41%, and shows as about 128 x 67 in the native window. The target aspect and the cap are profile settings; the target reproduces the original script.
+7. Black bars baked into the source (letterbox or pillarbox) are kept, not detected or cropped. In the square window they cost no picture area: a letterboxed 16:9 frame and the same picture stored without bars give the same output, and side bars are what the side trim removes first.
+8. Frame rate is reduced to the profile rate before scaling, so no work is spent on frames that will be dropped.
+9. Scaling: area average, in native NEON code on the CPU path (hardware and software decoding alike) or in a shader on the optional GPU path (see `04-engine.md`).
 
 ## Calibration clip
 A 10-second AMV per profile, generated in CI by `tools/calib/make_calibration.py` and published on the `calibration` pre-release (later also built into the app):

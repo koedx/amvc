@@ -8,7 +8,7 @@ Spec version 0.8.1 · Revision date 2026-11-23. The app is a decode benchmark on
 - Checkpointing costs under 1% of runtime on the tablet's storage.
 - Write-ahead logging memory overhead is acceptable on the tablet.
 - A resumed file has no audible audio discontinuity at the resume point.
-- The 64:45 side-trim target matches what the user wants (inherited from the original script).
+- The 64:45 side-trim target, capped at 20% of the width, matches what the user wants on the player (inherited from the original script; check with D03 and E05).
 - All files access is enough to read and write the user's folders on the tablet.
 - JDK 17 in Termux creates a PKCS12 keystore by default and ignores a separate key password.
 - The Ruizu firmware plays AMV files whose picture is centred with black borders inside the window without issue.
@@ -32,6 +32,5 @@ Spec version 0.8.1 · Revision date 2026-11-23. The app is a decode benchmark on
 - Whether the Clip Sport player resumes cleanly from truncated-and-continued files (expected, since it plays finished files only).
 - Whether native 64-bit builds are needed beyond the tablet's 32-bit target (included anyway, see D-004).
 - Input handling the test clips exercise but the spec does not settle yet:
-  - baked-in black bars (E04): detect and crop, or keep;
   - audio-only files and MP3s with cover art (E11, E12): reject, or convert with a black or still picture;
   - damaged files (E30-E32): convert what is readable, or stop with a message.
