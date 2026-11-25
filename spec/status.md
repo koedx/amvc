@@ -1,6 +1,6 @@
 # Status
 
-Spec version 0.9.1 · Revision date 2026-11-25. The app is a decode benchmark only (v0.0.3); no converter exists yet. v0.1 step 1 (FFmpeg and dav1d in `libamvc.so`) is done; step 2 is next. Input test clips are built in CI (`12-test-media.md`).
+Spec version 0.9.2 · Revision date 2026-11-25. The app is a decode benchmark only (v0.0.3); no converter exists yet. v0.1 step 1 (FFmpeg and dav1d in `libamvc.so`) is done; step 2 is next. Input test clips are built in CI (`12-test-media.md`).
 
 ## UNVERIFIED claims
 - The player shows a "format error" at the end of the calibration clips instead of returning to the list or advancing. Cause unknown (firmware quirk or something in the file). Test: play a file made by the original script; the clips' structure (250 video and 250 audio chunks, `AMV_END_` trailer, header duration 10 s) was checked and looks normal.
