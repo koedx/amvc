@@ -54,6 +54,7 @@ import app.softfog.amvc.AppInfo
 import app.softfog.amvc.engine.bench.BenchMode
 import app.softfog.amvc.engine.bench.BenchResult
 import app.softfog.amvc.engine.geom.OutputProfile
+import app.softfog.amvc.engine.jni.NativeBuildInfo
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -64,6 +65,8 @@ fun BenchScreen(vm: BenchViewModel = viewModel()) {
         if (uri != null) vm.pickSource(uri)
     }
     KeepScreenOn(state.running)
+    // Proves libamvc.so loads and runs on this device's CPU; shows the failure otherwise.
+    val native = remember { NativeBuildInfo.load() }
 
     Scaffold(
         topBar = {
@@ -72,6 +75,18 @@ fun BenchScreen(vm: BenchViewModel = viewModel()) {
                     Column {
                         Text("Decode benchmark")
                         Text(AppInfo.HUD, style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                        native.fold(
+                            onSuccess = {
+                                Text(it.summary, style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                            },
+                            onFailure = {
+                                Text(
+                                    "Native library failed: ${it.message ?: it::class.simpleName}",
+                                    style = MaterialTheme.typography.labelSmall,
+                                    color = MaterialTheme.colorScheme.error,
+                                )
+                            },
+                        )
                     }
                 },
             )

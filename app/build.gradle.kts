@@ -5,17 +5,23 @@ plugins {
 
 // Version constants. APP_VERSION is semantic; REVISION_DATE is the ISO date of the
 // revision. They are separate on purpose and are shown together in the HUD.
-val appVersion = "0.0.2"
-val revisionDate = "2026-11-20"
+val appVersion = "0.0.3"
+val revisionDate = "2026-11-25"
 
 // versionCode derived from APP_VERSION: major * 10000 + minor * 100 + patch.
 val appVersionCode = appVersion.split(".").map(String::toInt).let { (ma, mi, pa) -> ma * 10000 + mi * 100 + pa }
+
+// Same NDK as :engine (pinned in engine/ffmpeg/versions.env). The app module needs it too:
+// it is the one that strips debug symbols from native libraries when packaging the APK.
+val ndkVersionPinned: String = rootProject.file("engine/ffmpeg/versions.env").readLines()
+    .first { it.startsWith("NDK_VERSION=") }.substringAfter("=").trim()
 
 // Release signing comes from environment variables set by CI (never from files in the repo).
 val signingStorePath: String? = System.getenv("AMVC_KEYSTORE_PATH")
 
 android {
     namespace = "app.softfog.amvc"
+    ndkVersion = ndkVersionPinned
     compileSdk {
         version = release(37)
     }

@@ -30,6 +30,31 @@ jobs:
 
       - uses: gradle/actions/setup-gradle@v5
 
+      # Native libraries: static FFmpeg + dav1d per ABI (engine/ffmpeg/build.sh), linked
+      # into libamvc.so by the Gradle build. Cached by the hash of the build inputs.
+      - name: Install NDK
+        run: |
+          ndk_version=$(sed -nE 's/^NDK_VERSION=(.+)/\1/p' engine/ffmpeg/versions.env)
+          if [ ! -f "$ANDROID_HOME/ndk/$ndk_version/source.properties" ]; then
+            yes | "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" --install "ndk;$ndk_version" > /dev/null
+          fi
+          echo "ANDROID_NDK_HOME=$ANDROID_HOME/ndk/$ndk_version" >> "$GITHUB_ENV"
+          echo "NDK $ndk_version at $ANDROID_HOME/ndk/$ndk_version"
+
+      - name: Restore native build
+        id: native-cache
+        uses: actions/cache@v4
+        with:
+          path: engine/ffmpeg/out
+          key: native-${{ runner.os }}-${{ hashFiles('engine/ffmpeg/versions.env', 'engine/ffmpeg/components.sh', 'engine/ffmpeg/build.sh') }}
+
+      - name: Build FFmpeg and dav1d
+        if: steps.native-cache.outputs.cache-hit != 'true'
+        run: |
+          pipx install meson
+          command -v ninja || pipx install ninja
+          engine/ffmpeg/build.sh
+
       - name: Restore signing key
         if: github.event_name != 'pull_request'
         env:
@@ -62,6 +87,30 @@ jobs:
           fi
           echo "name=$name" >> "$GITHUB_OUTPUT"
           echo "version=$version" >> "$GITHUB_OUTPUT"
+
+      - name: Report APK size
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          apk="dist/${{ steps.apk.outputs.name }}"
+          before=$(gh api "repos/${GITHUB_REPOSITORY}/releases/tags/dev" \
+            --jq '.assets[] | select(.name == "amvc-dev.apk") | .size' 2>/dev/null || true)
+          {
+            echo "### APK size"
+            echo
+            echo "| | bytes | MiB |"
+            echo "|---|---:|---:|"
+            echo "| This build | $(stat -c%s "$apk") | $(awk "BEGIN {printf \"%.2f\", $(stat -c%s "$apk")/1048576}") |"
+            if [ -n "$before" ]; then
+              echo "| Current dev release | $before | $(awk "BEGIN {printf \"%.2f\", $before/1048576}") |"
+            fi
+            echo
+            echo "Native libraries in the APK (size, size in APK, method):"
+            echo
+            echo '```'
+            unzip -v "$apk" 'lib/*' | awk 'NR>3 && $8 ~ /^lib\// {print $1, $3, $2, $8}'
+            echo '```'
+          } | tee -a "$GITHUB_STEP_SUMMARY"
 
       - uses: actions/upload-artifact@v5
         with:

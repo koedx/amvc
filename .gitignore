@@ -24,3 +24,6 @@ tools/testclips/source.mp4
 
 # Test clips downloaded into a working copy on the tablet
 /testclips/
+
+# Native build output (engine/ffmpeg/build.sh): downloaded tarballs and static libraries
+engine/ffmpeg/out/

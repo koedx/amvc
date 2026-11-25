@@ -1,0 +1,7 @@
+/* Symbols exported from libamvc.so: only the JNI entry points (add JNI_OnLoad here if one is ever defined). */
+{
+  global:
+    Java_*;
+  local:
+    *;
+};

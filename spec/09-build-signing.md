@@ -3,19 +3,22 @@
 ## Project layout
 - Application id and package `app.softfog.amvc` (chosen by the user; never change it without asking). Engine module namespace `app.softfog.amvc.engine`. The GitHub repository stays `koedx/amvc`.
 - `:app` — Android UI (Compose); depends on `:engine`.
-- `:engine` — Android library holding everything that converts: probing, geometry, GPU pipeline, later the native code. Pure logic is covered by JVM unit tests.
+- `:engine` — Android library holding everything that converts: probing, geometry, GPU pipeline, native code. Pure logic is covered by JVM unit tests.
+  - `engine/ffmpeg/` — the FFmpeg and dav1d build: `versions.env` (pinned versions, SHA-256s, NDK version), `components.sh` (enabled FFmpeg components), `build.sh` (static libraries per ABI into `engine/ffmpeg/out/`, ignored by git). It lives beside the module it feeds, not in `tools/`, because it shapes the APK and `android.yml` ignores `tools/`.
+  - `engine/src/main/cpp/` — `libamvc.so`: amvc's C code (JNI entry points, later the encoders' glue and the downscale), linked with the static FFmpeg and dav1d libraries by CMake through Gradle's `externalNativeBuild`. Only `Java_*` symbols are exported.
 - `tools/` — `calib/` (calibration clip generator), `testclips/` (input test clip generator), `bench/` (`baseline.fish`, `concurrency.fish` and `suite.fish` Termux benchmarks, `getclips.fish` test clip download).
 
 ## Toolchain
 - Kotlin, Jetpack Compose, Room, WorkManager.
 - Android Gradle Plugin 9.5 with built-in Kotlin, Kotlin 2.4, Gradle 9.8, compileSdk and targetSdk 37, Java 17.
 - Release builds are shrunk with R8.
-- Native code (FFmpeg pieces and the AMV muxer) built with the NDK through JNI.
+- Native code built with the NDK (version pinned in `engine/ffmpeg/versions.env`, read by Gradle too) and called through JNI. The AMV muxer is Kotlin (D-045).
+- FFmpeg and dav1d: pinned stable releases, linked statically into `libamvc.so` (`04-engine.md`, FFmpeg build).
 - minSdk 29 (matches the tablet; performance-point codec queries need API 29).
 - ABIs: `armeabi-v7a` and `arm64-v8a` in one APK, so other devices run native 64-bit code.
 
 ## CI (GitHub Actions)
-- `android.yml`: unit tests, lint, signed release APK (later preceded by the minimal FFmpeg build). The tablet cannot build on-device.
+- `android.yml`: installs the pinned NDK, restores or builds the static FFmpeg and dav1d libraries (cached by a hash of `engine/ffmpeg/`'s three inputs), then unit tests, lint, signed release APK, and an APK size report in the job summary (APK size against the current dev release, `libamvc.so` per ABI). The tablet cannot build on-device.
   - Push to `main`: refreshes the rolling `dev` pre-release with `amvc-dev.apk`.
   - Tag `v*`: publishes a normal release, which ObtainX can track.
   - Pull requests build unsigned.
@@ -32,6 +35,10 @@
 - All files access (`MANAGE_EXTERNAL_STORAGE`), for scanning whole folders and mirroring trees. The app is sideloaded, so Play Store policy does not apply.
 - Foreground service for long conversions, notifications.
 - No network permission is needed.
+
+## Licensing
+- FFmpeg is built under the LGPL 2.1 or later, with no GPL or nonfree parts (`build.sh` fails otherwise), and linked statically into `libamvc.so`. dav1d is BSD-2-Clause.
+- The LGPL's conditions apply once the APK is given to anyone else: include FFmpeg's license text, name the FFmpeg version and where its source is, and let the recipient relink against a modified FFmpeg (offering amvc's source covers this with static linking). The repository and its releases are private, so nothing is distributed now; the license texts and build information go into the Settings screen with v0.4.
 
 ## Versioning
 `APP_VERSION` (semantic) and `REVISION_DATE` (ISO date) are separate constants, shown together in the HUD.

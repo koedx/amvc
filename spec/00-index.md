@@ -1,6 +1,6 @@
 # amvc — spec index
 
-Spec version: 0.9.0 · Revision date: 2026-11-24
+Spec version: 0.9.1 · Revision date: 2026-11-25
 
 Note: the app tracks `APP_VERSION` (semantic) and `REVISION_DATE` (ISO date) as two separate constants and shows both together in the HUD. The line above is the spec's own version, not the app's.
 

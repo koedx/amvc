@@ -35,11 +35,16 @@ FFmpeg demuxes and decodes in software and feeds the same downscale and encoders
 FFmpeg's AMV muxer writes the header first and the sizes and duration only at the end, and it cannot reopen a partial file. amvc therefore writes the container itself (a small, fixed format), so a `.part` file can be truncated to a checkpoint and continued. FFmpeg supplies codecs, software decode and resampling only.
 
 ## FFmpeg build
-One build produced in CI containing only what amvc uses: the AMV video and audio encoders and the MJPEG pieces they need, swresample, and software decoders and demuxers for the whole input range (`12-test-media.md`):
-- video: H.264 (8 and 10-bit), HEVC (8 and 10-bit), VP8, VP9 (profiles 0 and 2), AV1 through dav1d (FFmpeg's own AV1 decoder needs hardware acceleration), MPEG-1/2, MPEG-4 Part 2, H.263, WMV 1/2/3, VC-1, MJPEG;
-- audio: AAC, AC-3, E-AC-3, DTS, TrueHD, MP3, MP2, Vorbis, Opus, FLAC, ALAC, WMA, PCM;
-- containers: Matroska/WebM, MP4/MOV/3GP, AVI, ASF, MPEG-TS, MPEG-PS (VOB), Ogg, FLV, raw audio files.
-The size this adds to the APK is UNVERIFIED. AMV is a frozen format, so the app has no FFmpeg updater; Settings shows build information only.
+One build produced in CI containing only what amvc uses, linked statically into `libamvc.so` (`09-build-signing.md`): FFmpeg 9.1 and dav1d 1.5.5, pinned by SHA-256 in `engine/ffmpeg/versions.env`, under the LGPL. It holds libavcodec, libavformat, libavutil and libswresample. libswscale, libavfilter, libavdevice, networking and the command-line programs are left out: amvc's own downscale, pipeline and file handling replace them. Threading (pthreads), zlib and NEON assembly are on for both ABIs, and the build fails if any of them, the AMV encoders, dav1d or the LGPL license is missing.
+
+Components (`engine/ffmpeg/components.sh`):
+- encoders: AMV video and IMA ADPCM AMV audio;
+- video decoders: H.264 (8 and 10-bit), HEVC (8 and 10-bit), VP8, VP9 (profiles 0 and 2), AV1 through dav1d (FFmpeg's own AV1 decoder needs hardware acceleration), MPEG-1/2, MPEG-4 Part 2, MS-MPEG-4 v1-3 (DivX 3), H.263 and Sorenson H.263 (FLV), WMV 1/2/3, VC-1, MJPEG;
+- audio decoders: AAC (including LATM), AC-3, E-AC-3, DTS, TrueHD/MLP, MP1, MP2, MP3, Vorbis, Opus, FLAC, ALAC, WMA 1/2/Pro, PCM (integer and float, A-law, mu-law, DVD and Blu-ray);
+- demuxers: Matroska/WebM, MP4/MOV/3GP, AVI, ASF, MPEG-TS, MPEG-PS (VOB), Ogg, FLV, raw video streams (H.264, HEVC, MPEG-4, MPEG video, H.263, VC-1, MJPEG, IVF, AV1 OBU) and raw audio files (AAC/LOAS, AC-3, E-AC-3, DTS, TrueHD, MP3, FLAC, WAV, W64);
+- protocols: file, fd (file descriptors from content URIs), pipe.
+
+Size (2026-11-25): `libamvc.so` is 6.50 MB for armeabi-v7a and 6.85 MB for arm64-v8a after stripping. Native libraries are stored uncompressed and page-aligned in the APK, so Android loads them in place and extracts nothing at install; the APK grew from 2.01 MB to 15.37 MB, which is also what the app takes on the device. On the tablet the arm64-v8a copy is unused. Whether amvc's build decodes as fast as Termux's ffmpeg is UNVERIFIED (Software decoding). AMV is a frozen format, so the app has no FFmpeg updater; Settings shows build information only.
 
 ## Device probing (first launch, cached, refreshed on app update)
 - Codec list: name, type, hardware or software, supported profiles and levels, maximum concurrent instances, and performance points (API 29+).
