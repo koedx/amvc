@@ -1,6 +1,6 @@
 # Status
 
-Spec version 0.9.2 · Revision date 2026-11-25. The app is a decode benchmark only (v0.0.3); no converter exists yet. v0.1 step 1 (FFmpeg and dav1d in `libamvc.so`) is done; step 2 is next. Input test clips are built in CI (`12-test-media.md`).
+Spec version 0.9.2 · Revision date 2026-11-25. The app is a decode benchmark only (v0.0.3); no converter exists yet. v0.1 step 1 (FFmpeg and dav1d in `libamvc.so`) is done and verified on the tablet (v0.0.3 shows "FFmpeg 9.1 · dav1d 1.5.5 · 53 decoders"); step 2 is next. Input test clips are built in CI (`12-test-media.md`).
 
 ## UNVERIFIED claims
 - The player shows a "format error" at the end of the calibration clips instead of returning to the list or advancing. Cause unknown (firmware quirk or something in the file). Test: play a file made by the original script; the clips' structure (250 video and 250 audio chunks, `AMV_END_` trailer, header duration 10 s) was checked and looks normal.
@@ -20,7 +20,6 @@ Spec version 0.9.2 · Revision date 2026-11-25. The app is a decode benchmark on
 - amvc's own FFmpeg build decodes as fast as Termux's ffmpeg, on which all software measurements were made.
 - Where the bitrate band edges of auto-tune source classes lie (1080p H.264: software wins at 1 Mbps, hardware at 5 Mbps); two bands per resolution are assumed.
 - Full conversion with software decoding (decode, downscale and encode sharing the four cores) stays well above the hardware decoder's 95-105 fps on 720p H.264.
-- `libamvc.so` loads and runs on the tablet: the bench screen's header shows "FFmpeg 9.1 · dav1d 1.5.5 · N decoders" (not "Native library failed") in the v0.0.3 dev APK.
 - `fallocate` in keep-size mode works on the tablet's internal shared storage and on its SD card (FAT32/exFAT); otherwise only the free-space checks guard against a full disk.
 - A native NEON downscale from the decoder's planes costs only a few milliseconds per 720p frame on the tablet, keeping the CPU path at the decode limit.
 - The GPU path could reach the decode limit with pipelining (several frames in flight); not pursued while the CPU path is at the limit.
