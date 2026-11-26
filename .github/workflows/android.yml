@@ -55,6 +55,17 @@ jobs:
           command -v ninja || pipx install ninja
           engine/ffmpeg/build.sh
 
+      # amvc's AMV encoders against the ffmpeg command line, per ABI under qemu-user
+      # (engine/ffmpeg/check-encoders.sh); also packages the armeabi-v7a tools for the tablet.
+      - name: Check AMV encoders
+        run: |
+          sudo apt-get update -q > /dev/null
+          # Ubuntu 26.04 ships the static emulators in qemu-user; older releases in qemu-user-static.
+          sudo apt-get install -y -q qemu-user > /dev/null || sudo apt-get install -y -q qemu-user-static > /dev/null
+          AMVC_CHECK_DIST=dist/encode-check engine/ffmpeg/check-encoders.sh
+          tar -C dist/encode-check -cJvf dist/amvc-encode-check-armeabi-v7a.tar.xz amv_encode_check ffmpeg
+          ls -l dist/amvc-encode-check-armeabi-v7a.tar.xz
+
       - name: Restore signing key
         if: github.event_name != 'pull_request'
         env:
@@ -131,7 +142,7 @@ jobs:
           else
             gh release create dev --prerelease --title "Development build" --notes "$notes"
           fi
-          gh release upload dev dist/amvc-dev.apk --clobber
+          gh release upload dev dist/amvc-dev.apk dist/amvc-encode-check-armeabi-v7a.tar.xz --clobber
 
       - name: Publish tagged release
         if: startsWith(github.ref, 'refs/tags/v') && env.AMVC_KEYSTORE_PATH != ''

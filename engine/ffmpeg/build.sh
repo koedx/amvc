@@ -1,6 +1,7 @@
 #!/usr/bin/env bash
 # Builds static dav1d and FFmpeg libraries for libamvc.so, one prefix per ABI:
 #   engine/ffmpeg/out/<abi>/{include,lib}
+# plus a test-only static ffmpeg program (out/<abi>/bin/ffmpeg) for check-encoders.sh.
 # CMake (engine/src/main/cpp/CMakeLists.txt) links them into libamvc.so.
 #
 # Usage: engine/ffmpeg/build.sh [ABI...]       (default: armeabi-v7a arm64-v8a)
@@ -132,25 +133,29 @@ EOF
   ninja -C "$work/dav1d-$abi" -j "$jobs" install
   rm -rf "$work/dav1d-$abi"
 
+  # Arguments shared by the library build and the test-only command-line build.
+  ff_common=(
+    --target-os=android --arch="$ff_arch" --cpu="$ff_cpu" --enable-cross-compile
+    --cc="$cc" --cxx="$cc++"
+    --ar="$tc/llvm-ar" --nm="$tc/llvm-nm" --ranlib="$tc/llvm-ranlib" --strip="$tc/llvm-strip"
+    --extra-cflags="$common_cflags"
+    --enable-static --disable-shared
+    --disable-doc --disable-debug --disable-avdevice --disable-network
+    --disable-autodetect --enable-pthreads
+    --enable-asm --enable-inline-asm --enable-neon
+    --disable-everything
+    --enable-encoder="$(join "${ENCODERS[@]}")"
+  )
+
   banner "$abi: FFmpeg $FFMPEG_VERSION configure"
   mkdir -p "$work/ffmpeg-$abi"
   (
     cd "$work/ffmpeg-$abi"
-    PKG_CONFIG_LIBDIR="$prefix/lib/pkgconfig" "$ffsrc/configure" \
+    PKG_CONFIG_LIBDIR="$prefix/lib/pkgconfig" "$ffsrc/configure" "${ff_common[@]}" \
       --prefix="$prefix" \
-      --target-os=android --arch="$ff_arch" --cpu="$ff_cpu" --enable-cross-compile \
-      --cc="$cc" --cxx="$cc++" \
-      --ar="$tc/llvm-ar" --nm="$tc/llvm-nm" --ranlib="$tc/llvm-ranlib" --strip="$tc/llvm-strip" \
       --pkg-config=pkg-config --pkg-config-flags=--static \
-      --extra-cflags="$common_cflags" \
-      --enable-static --disable-shared --enable-pic \
-      --disable-programs --disable-doc --disable-debug \
-      --disable-avdevice --disable-avfilter --disable-swscale --disable-network \
-      --disable-autodetect --enable-pthreads --enable-zlib \
-      --enable-asm --enable-inline-asm --enable-neon \
-      --disable-everything \
-      --enable-libdav1d \
-      --enable-encoder="$(join "${ENCODERS[@]}")" \
+      --enable-pic --disable-programs --disable-avfilter --disable-swscale \
+      --enable-zlib --enable-libdav1d \
       --enable-decoder="$(join "${DECODERS[@]}")" \
       --enable-demuxer="$(join "${DEMUXERS[@]}")" \
       --enable-parser="$(join "${PARSERS[@]}")" \
@@ -172,11 +177,31 @@ EOF
     make install
   )
   rm -rf "$work/ffmpeg-$abi"
+
+  # Test-only static ffmpeg program: the reference for engine/ffmpeg/check-encoders.sh.
+  banner "$abi: ffmpeg command line (test only)"
+  mkdir -p "$work/cli-$abi"
+  (
+    cd "$work/cli-$abi"
+    "$ffsrc/configure" "${ff_common[@]}" \
+      --extra-ldflags=-static \
+      --disable-ffprobe --disable-ffplay \
+      --enable-decoder="$(join "${CLI_DECODERS[@]}")" \
+      --enable-demuxer="$(join "${CLI_DEMUXERS[@]}")" \
+      --enable-muxer="$(join "${CLI_MUXERS[@]}")" \
+      --enable-filter="$(join "${CLI_FILTERS[@]}")" \
+      --enable-protocol=file,pipe > configure.log || { cat configure.log; fail "$abi: command-line configure failed"; }
+    tail -n 3 configure.log
+    make -j "$jobs" ffmpeg
+    mkdir -pv "$prefix/bin"
+    install -v -m 755 ffmpeg "$prefix/bin/ffmpeg"
+  )
+  rm -rf "$work/cli-$abi"
   rm -rf "$prefix/share" "$prefix/lib/pkgconfig"
   echo "$stamp" > "$prefix/.stamp"
 
   banner "$abi: done"
-  ls -l "$prefix/lib"
+  ls -l "$prefix/lib" "$prefix/bin"
   du -sh "$prefix"
 done
 

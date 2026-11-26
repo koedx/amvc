@@ -3,7 +3,7 @@
 ## No quantizer control
 FFmpeg's AMV encoder gave byte-identical output for every quality option tried: default, `-q:v 2`, `-q:v 31`, `-qscale:v 31`, `-global_quality` with `-flags +qscale`, `-qmin/-qmax 20`, `-b:v 100k`, `-b:v 400k`, and `-b:v` with `-maxrate/-bufsize` (100 frames of a detailed test pattern, 347,438 bytes each time). AMV files carry no quantization tables, so the player's decoder uses its own fixed ones and the encoder has to match them. A quality slider built on the quantizer therefore does not exist for this format. `-intra_matrix` is also ignored for AMV in the encoder source.
 
-UNVERIFIED: that amvc's own encoder path (the same FFmpeg encoder through JNI) behaves identically, and the exact reason in the encoder code.
+The reason, in `libavcodec/mpegvideo_enc.c` (FFmpeg 9.1): for AMV the encoder replaces the quantization matrices with the fixed SP5X tables (`sp5x_qscale_five_quant_table`, luma DC 13, chroma DC 14) and forces the quantizer scale to 8 on every frame, whatever the rate control chose. amvc's encoder path (the same encoder through JNI) was checked to give the same bytes as the command line with and without `-q:v 3` (`04-engine.md`, Encoders).
 
 ## Size model
 size = audio + video.

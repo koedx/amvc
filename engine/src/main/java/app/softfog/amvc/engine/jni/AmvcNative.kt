@@ -1,5 +1,7 @@
 package app.softfog.amvc.engine.jni
 
+import java.nio.ByteBuffer
+
 /** Entry points into libamvc.so (engine/src/main/cpp). Loading the library happens on first use. */
 object AmvcNative {
     init {
@@ -8,6 +10,21 @@ object AmvcNative {
 
     /** Raw build information, one item per line; see [NativeBuildInfo.parse] for the layout. */
     external fun buildInfo(): String
+
+    // AMV encoders (engine/src/main/cpp/amv_encoders.h). Use the wrappers in
+    // app.softfog.amvc.engine.amv; handles are native pointers. Failures throw
+    // IllegalStateException (FFmpeg errors) or IllegalArgumentException (bad buffers).
+    external fun videoOpen(width: Int, height: Int, fps: Int): Long
+    external fun videoPlane(handle: Long, plane: Int, rows: Int): ByteBuffer
+    external fun videoStride(handle: Long, plane: Int): Int
+    external fun videoMaxPacket(handle: Long): Int
+    external fun videoEncode(handle: Long, out: ByteBuffer): Int
+    external fun videoClose(handle: Long)
+
+    external fun audioOpen(samplesPerBlock: Int): Long
+    external fun audioBlockBytes(handle: Long): Int
+    external fun audioEncode(handle: Long, pcm: ByteBuffer, count: Int, out: ByteBuffer): Int
+    external fun audioClose(handle: Long)
 }
 
 /** What libamvc.so was built from, as reported by the library itself. */

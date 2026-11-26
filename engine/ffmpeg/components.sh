@@ -42,3 +42,11 @@ PARSERS=(
 PROTOCOLS=(
   file fd pipe
 )
+
+# Test-only ffmpeg command-line program, built beside the libraries from the same source
+# and the same encoders: the reference engine/ffmpeg/check-encoders.sh compares amvc's
+# encoders against. Never shipped.
+CLI_DECODERS=(rawvideo pcm_s16le)
+CLI_DEMUXERS=(rawvideo pcm_s16le)
+CLI_MUXERS=(framemd5)
+CLI_FILTERS=(buffer buffersink abuffer abuffersink format aformat null anull scale aresample)
