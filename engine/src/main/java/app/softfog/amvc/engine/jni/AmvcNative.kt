@@ -25,6 +25,10 @@ object AmvcNative {
     external fun audioBlockBytes(handle: Long): Int
     external fun audioEncode(handle: Long, pcm: ByteBuffer, count: Int, out: ByteBuffer): Int
     external fun audioClose(handle: Long)
+
+    // Storage (engine/src/main/cpp/storage.h). Use app.softfog.amvc.engine.storage.Reservation.
+    /** fallocate(fd, KEEP_SIZE, offset, length): 0 or the errno. */
+    external fun storageReserve(fd: Int, offset: Long, length: Long): Int
 }
 
 /** What libamvc.so was built from, as reported by the library itself. */

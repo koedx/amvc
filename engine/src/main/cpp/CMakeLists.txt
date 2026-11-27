@@ -9,7 +9,7 @@ if(NOT EXISTS "${prefix}/lib/libavcodec.a")
   message(FATAL_ERROR "FFmpeg for ${ANDROID_ABI} not found in ${prefix}. Run engine/ffmpeg/build.sh first.")
 endif()
 
-add_library(amvc SHARED amvc_jni.c amv_encoders.c)
+add_library(amvc SHARED amvc_jni.c amv_encoders.c storage.c)
 target_include_directories(amvc PRIVATE "${prefix}/include")
 target_compile_options(amvc PRIVATE -O2 -Wall -Wextra -fvisibility=hidden)
 

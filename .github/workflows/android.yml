@@ -56,9 +56,12 @@ jobs:
           engine/ffmpeg/build.sh
 
       # amvc's AMV encoders against the ffmpeg command line, per ABI under qemu-user
-      # (engine/ffmpeg/check-encoders.sh); also packages the armeabi-v7a tools for the tablet.
+      # (engine/ffmpeg/check-encoders.sh); also packages the armeabi-v7a tools for the tablet
+      # and makes the AMV reference files the muxer's unit tests compare against.
       - name: Check AMV encoders
         run: |
+          echo "AMVC_MUX_FIXTURES=$RUNNER_TEMP/amv-fixtures" >> "$GITHUB_ENV"
+          export AMVC_MUX_FIXTURES="$RUNNER_TEMP/amv-fixtures"
           sudo apt-get update -q > /dev/null
           # Ubuntu 26.04 ships the static emulators in qemu-user; older releases in qemu-user-static.
           sudo apt-get install -y -q qemu-user > /dev/null || sudo apt-get install -y -q qemu-user-static > /dev/null
@@ -86,6 +89,20 @@ jobs:
         run: ./gradlew --no-daemon :engine:testDebugUnitTest :app:lintDebug :app:assembleRelease
 
       # Two APKs from the ABI split: universal (both ABIs) and armeabi-v7a only (the tablet).
+      # Test counts per class in the job summary, so a skipped reference-file test shows.
+      - name: Unit test summary
+        if: always()
+        run: |
+          {
+            echo "### Unit tests"
+            echo
+            echo "| Class | Tests | Skipped | Failed |"
+            echo "|---|---:|---:|---:|"
+            for f in engine/build/test-results/testDebugUnitTest/*.xml; do
+              sed -nE '0,/<testsuite /s/.*<testsuite name="([^"]+)" tests="([0-9]+)" skipped="([0-9]+)" failures="([0-9]+)" errors="([0-9]+)".*/| \1 | \2 | \3 | \4+\5 |/p' "$f"
+            done
+          } | tee -a "$GITHUB_STEP_SUMMARY"
+
       - name: Name and verify APKs
         id: apk
         run: |

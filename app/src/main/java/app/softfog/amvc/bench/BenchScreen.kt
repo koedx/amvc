@@ -64,6 +64,9 @@ fun BenchScreen(vm: BenchViewModel = viewModel()) {
     val picker = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
         if (uri != null) vm.pickSource(uri)
     }
+    val folderPicker = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocumentTree()) { uri ->
+        if (uri != null) vm.checkStorage(uri)
+    }
     KeepScreenOn(state.running)
     // Proves libamvc.so loads and runs on this device's CPU; shows the failure otherwise.
     val native = remember { NativeBuildInfo.load() }
@@ -100,6 +103,7 @@ fun BenchScreen(vm: BenchViewModel = viewModel()) {
                 SourceCard(state, onPick = { picker.launch(arrayOf("video/*")) })
                 if (state.track != null) SettingsCard(state, vm)
                 RunCard(state, onRun = vm::run, onStop = vm::stop)
+                StorageCard(state, onPick = { folderPicker.launch(null) })
                 if (state.reports.isNotEmpty()) {
                     Row(verticalAlignment = Alignment.CenterVertically) {
                         Text("Results", style = MaterialTheme.typography.titleMedium, modifier = Modifier.weight(1f))
@@ -200,6 +204,26 @@ private fun RunCard(state: BenchUiState, onRun: () -> Unit, onStop: () -> Unit) 
                 OutlinedButton(onClick = onStop) { Text("Stop") }
             } else {
                 Button(onClick = onRun, enabled = state.canRun) { Text("Run benchmark") }
+            }
+        }
+    }
+}
+
+@Composable
+private fun StorageCard(state: BenchUiState, onPick: () -> Unit) {
+    Card(Modifier.fillMaxWidth()) {
+        Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            Text("Storage check", style = MaterialTheme.typography.titleMedium)
+            Text(
+                "Reserves 64 MiB in a folder without growing the file, truncates as resume and finish do, " +
+                    "and reports whether the space is taken and given back. Needs about 130 MiB free; " +
+                    "the temporary file is deleted.",
+                style = MaterialTheme.typography.bodyMedium,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+            if (state.storageChecking) LinearProgressIndicator(Modifier.fillMaxWidth())
+            FilledTonalButton(onClick = onPick, enabled = !state.storageChecking && !state.running) {
+                Text("Check a folder…")
             }
         }
     }

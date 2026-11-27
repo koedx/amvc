@@ -7,7 +7,7 @@ One output file per source, written in place as `name.amv.part` and checkpointed
 About every 5 seconds of output (a profile setting):
 1. Finish writing a complete video+audio pair.
 2. Force the `.part` data to disk (fsync).
-3. Only then write the checkpoint row to the database: frame number, byte offset, source timestamp, output frame count.
+3. Only then write the checkpoint row to the database: frame number, source timestamp, and the muxer's checkpoint (byte offset, video frames, audio samples, padding counts, offset of the last video chunk; `04-engine.md`, Own AMV muxer).
 
 Invariant: the database never points past what is on disk.
 
@@ -23,7 +23,7 @@ Pause, cancel, app crash and device reboot all use this same path. Pause = check
 ## Storage
 The tablet has little free space, so running out mid-job is designed against, not just handled.
 - **Preflight.** Before a job or batch starts, amvc estimates each output's size from its duration and the profile's bytes per second (`10-size-quality.md`; a sample run gives the real figure) and compares the total still to write, plus a margin, with the free space on the output volume. The batch view shows the estimate and the free space; a total of 1 GiB or more is stated before starting. If it does not fit, amvc says how much is missing and offers to start only the items that fit.
-- **Reservation.** When a `.part` file is opened, new or resumed, amvc reserves the estimated remaining size with `fallocate` in keep-size mode, so a full disk shows up at the start, not hours in. The file's size, and therefore checkpoint and truncation, is unaffected. Truncating on resume releases the reservation past the new end, so it is taken again after each resume. Whether the tablet's storage supports this is UNVERIFIED; where it does not, the free-space check below is the only guard.
+- **Reservation.** When a `.part` file is opened, new or resumed, amvc reserves the estimated remaining size with `fallocate` in keep-size mode, so a full disk shows up at the start, not hours in. The file's size, and therefore checkpoint and truncation, is unaffected. Truncating on resume releases the reservation past the new end, so it is taken again after each resume. `Reservation.reserve` (native `fallocate`) reports reserved, no space, or unsupported (EOPNOTSUPP, ENOSYS); `Reservation.truncate` is a real `ftruncate`, because Java's `FileChannel.truncate` does nothing when the size does not shrink. Whether the tablet's storage supports this, and whether truncating at the file's own size (finish) releases the reservation, is UNVERIFIED; the bench tab's Storage check measures both on any folder. Where reservation is unsupported, the free-space check below is the only guard.
 - **Running low.** While writing, amvc checks free space at every checkpoint. If it falls below the margin, the job pauses through the normal pause path (checkpoint, release decoders) with a "storage full" reason, instead of failing on a write error. A write that fails anyway is treated like a crash: resume from the last checkpoint.
 - **No intermediates.** Decoding, scaling and encoding stream through memory; the `.part` file is the only file written per item. Orphan `.part` files are offered for cleanup (below), and a finished item's reservation is released by its final truncate and rename.
 
@@ -46,7 +46,7 @@ Each source maps to one expected output path via the naming template.
 
 Pairing a partial with its source:
 1. Database record present: use its fingerprint and checkpoint.
-2. No record: walk the file's chunks to the last complete pair, check the header size, frame rate and audio settings against the current profile, then render the source frame at that position and compare it to the file's last frame.
+2. No record: walk the file's chunks to the last complete pair (`AmvReader`), check the header size, frame rate and audio settings against the current profile, then render the source frame at that position and compare it to the file's last frame.
 3. All checks pass: resume automatically. Otherwise the conflict goes to the preflight review with the choices Restart, Skip, Delete.
 
 `.part` files with no matching source are listed as orphans for cleanup.

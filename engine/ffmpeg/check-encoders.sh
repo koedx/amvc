@@ -11,6 +11,8 @@
 # Needs: the NDK (as for build.sh) and qemu-user (qemu-arm and qemu-aarch64, or their -static names).
 # Space: about 30 MB in a temporary folder, deleted at the end.
 # Writes the armeabi-v7a check tool and ffmpeg to $AMVC_CHECK_DIST (if set) for the tablet run.
+# With $AMVC_MUX_FIXTURES set, also writes AMV reference files made by the first ABI's ffmpeg
+# (its amv muxer) there, named WxH-FPS-CASE.amv, for the Kotlin muxer's JVM tests (about 40 MB).
 set -euo pipefail
 
 here="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
@@ -111,6 +113,38 @@ for c in "${cases[@]}"; do
 done
 
 banner "All $total comparisons identical"
+
+# AMV reference files for the Kotlin muxer (engine/src/test/.../AmvMuxerFfmpegTest.kt).
+# The muxer is the same on every ABI, so one ABI's ffmpeg makes them. Lengths stay clear of
+# whole seconds so the duration field does not hinge on how a short last block is counted.
+if [ -n "${AMVC_MUX_FIXTURES:-}" ]; then
+  abi="${abis[0]}"; qemu="$(emulator "$abi")"
+  mkdir -pv "$AMVC_MUX_FIXTURES"
+  # fixture NAME W H FPS VIDEO_FRAMES AUDIO_FRAMES EXTRA: video and audio generated for their
+  # own frame counts; EXTRA audio samples beyond whole blocks make a short last block.
+  fixture() {
+    local name="$1" w="$2" h="$3" fps="$4" vf="$5" af="$6" extra="$7"
+    local vdir="$work/mux-v" adir="$work/mux-a" block=$((22050 / fps))
+    banner "Muxer reference: $name.amv ($vf video frames, audio for $af frames + $extra samples)"
+    rm -rf "$vdir" "$adir"; mkdir -p "$vdir" "$adir"
+    "$qemu" "$work/check-$abi" gen "$vdir" "$w" "$h" "$fps" "$vf" 0
+    "$qemu" "$work/check-$abi" gen "$adir" "$w" "$h" "$fps" "$af" "$extra"
+    "$qemu" "$out/$abi/bin/ffmpeg" -hide_banner -v error -y \
+      -f rawvideo -pix_fmt yuvj420p -s "${w}x${h}" -r "$fps" -i "$vdir/video.yuv" \
+      -f s16le -ar 22050 -ch_layout mono -i "$adir/audio.s16" \
+      -map 0:v -map 1:a -c:v amv -pix_fmt yuvj420p -q:v 3 \
+      -c:a adpcm_ima_amv -ar 22050 -ac 1 -block_size "$block" \
+      -f amv "$AMVC_MUX_FIXTURES/$name.amv"
+    rm -rf "$vdir" "$adir"
+    ls -l "$AMVC_MUX_FIXTURES/$name.amv"
+  }
+  fixture 160x128-25-pairs      160 128 25  263  263   0  # 10.5 s; 449-byte (odd) audio blocks
+  fixture 160x128-30-pairs      160 128 30  316  316   0  # 10.5 s; 376-byte audio blocks
+  fixture 320x256-25-pairs      320 256 25   63   63   0  # 2.5 s; the 2x custom profile
+  fixture 160x128-25-shortaudio 160 128 25  263  150 300  # short last block, then silent blocks padded in
+  fixture 160x128-25-shortvideo 160 128 25  150  263   0  # last frame repeated
+  fixture 160x128-25-long       160 128 25 1538 1538   0  # 61.5 s: minutes field
+fi
 
 if [ -n "${AMVC_CHECK_DIST:-}" ] && [ -f "$work/check-armeabi-v7a" ]; then
   mkdir -pv "$AMVC_CHECK_DIST"

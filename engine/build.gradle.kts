@@ -39,6 +39,15 @@ android {
     }
 }
 
+// AMV reference files from engine/ffmpeg/check-encoders.sh (AMVC_MUX_FIXTURES), compared
+// byte for byte by AmvMuxerFfmpegTest; without them that test is skipped.
+tasks.withType<Test>().configureEach {
+    System.getenv("AMVC_MUX_FIXTURES")?.let {
+        systemProperty("amvc.muxFixtures", it)
+        inputs.dir(it)
+    }
+}
+
 dependencies {
     implementation(libs.androidx.core.ktx)
     implementation(libs.kotlinx.coroutines.android)

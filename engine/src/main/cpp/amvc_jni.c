@@ -10,6 +10,7 @@
 #include <stdint.h>
 
 #include "amv_encoders.h"
+#include "storage.h"
 
 // Build information, one item per line:
 //   1  FFmpeg version     2  dav1d version     3  FFmpeg license
@@ -131,4 +132,11 @@ AMVC_JNI(void, audioClose)(JNIEnv *env, jobject thiz, jlong handle) {
     (void)env; (void)thiz;
     AmvAudioEncoder *enc = (AmvAudioEncoder *)(intptr_t)handle;
     amv_audio_close(&enc);
+}
+
+// ---- Storage (storage.h); Kotlin side: app.softfog.amvc.engine.storage ----------------
+
+AMVC_JNI(jint, storageReserve)(JNIEnv *env, jobject thiz, jint fd, jlong offset, jlong length) {
+    (void)env; (void)thiz;
+    return amv_storage_reserve(fd, offset, length);
 }

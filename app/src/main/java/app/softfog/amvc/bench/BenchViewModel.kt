@@ -2,6 +2,7 @@ package app.softfog.amvc.bench
 
 import android.app.Application
 import android.net.Uri
+import android.provider.DocumentsContract
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
 import app.softfog.amvc.AppInfo
@@ -13,6 +14,7 @@ import app.softfog.amvc.engine.geom.OutputProfile
 import app.softfog.amvc.engine.media.DecoderInfo
 import app.softfog.amvc.engine.media.MediaProbe
 import app.softfog.amvc.engine.media.VideoTrackInfo
+import app.softfog.amvc.engine.storage.StorageCheck
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
@@ -37,6 +39,7 @@ data class BenchUiState(
     val progress: BenchProgress? = null,
     val reports: List<String> = emptyList(),
     val error: String? = null,
+    val storageChecking: Boolean = false,
 ) {
     val selectedDecoder: DecoderInfo? get() = decoders.firstOrNull { it.name == decoderName }
     val canRun: Boolean get() = track != null && decoderName != null && !running && !probing
@@ -94,6 +97,33 @@ class BenchViewModel(app: Application) : AndroidViewModel(app) {
     }
 
     fun stop() = bench.requestStop()
+
+    /**
+     * Storage check (StorageCheck) in a folder picked with the system picker: creates a
+     * temporary file there, runs the check, deletes the file, and adds the report.
+     */
+    fun checkStorage(tree: Uri) {
+        _state.update { it.copy(storageChecking = true, error = null) }
+        viewModelScope.launch {
+            val lines = withContext(Dispatchers.IO) {
+                val resolver = getApplication<Application>().contentResolver
+                val folderId = DocumentsContract.getTreeDocumentId(tree)
+                val folder = DocumentsContract.buildDocumentUriUsingTree(tree, folderId)
+                var file: Uri? = null
+                runCatching {
+                    file = DocumentsContract.createDocument(resolver, folder, "application/octet-stream", "amvc-storage-check.tmp")
+                        ?: error("could not create a file in $folderId")
+                    resolver.openFileDescriptor(file!!, "rw")!!.use { StorageCheck.run(it, folderId) }
+                }.getOrElse { e -> listOf("Storage check: $folderId", "Failed: ${e.message ?: e::class.simpleName}") }
+                    .let { lines ->
+                        val deleted = file?.let { runCatching { DocumentsContract.deleteDocument(resolver, it) }.getOrDefault(false) }
+                        if (deleted == false) lines + "Could not delete amvc-storage-check.tmp; delete it by hand" else lines
+                    }
+            }
+            val report = (listOf("amvc ${AppInfo.APP_VERSION} (${AppInfo.REVISION_DATE})") + lines).joinToString("\n")
+            _state.update { it.copy(storageChecking = false, reports = listOf(report) + it.reports) }
+        }
+    }
 
     override fun onCleared() {
         bench.requestStop()
