@@ -34,8 +34,17 @@ android {
         versionName = appVersion
         buildConfigField("String", "APP_VERSION", "\"$appVersion\"")
         buildConfigField("String", "REVISION_DATE", "\"$revisionDate\"")
-        ndk {
-            abiFilters += listOf("armeabi-v7a", "arm64-v8a")
+    }
+
+    // Two APKs per build: universal (armeabi-v7a + arm64-v8a, whatever :engine builds) and
+    // armeabi-v7a only for the tablet, which never loads the 64-bit library. ABI filters in
+    // defaultConfig.ndk would conflict with splits, so the ABI list lives in :engine.
+    splits {
+        abi {
+            isEnable = true
+            reset()
+            include("armeabi-v7a")
+            isUniversalApk = true
         }
     }
 
@@ -69,6 +78,13 @@ android {
     buildFeatures {
         compose = true
         buildConfig = true
+    }
+    // Without defaultConfig ABI filters, AndroidX's own small native libraries would also bring
+    // their x86 and x86_64 copies into the universal APK; amvc ships ARM only.
+    packaging {
+        jniLibs {
+            excludes += listOf("lib/x86/**", "lib/x86_64/**")
+        }
     }
     dependenciesInfo {
         includeInBundle = false

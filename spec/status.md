@@ -1,6 +1,6 @@
 # Status
 
-Spec version 0.9.3 · Revision date 2026-11-26. The app is a decode benchmark only (v0.0.4); no converter exists yet. v0.1 step 1 (FFmpeg and dav1d in `libamvc.so`) is done and verified on the tablet (v0.0.3 shows "FFmpeg 9.1 · dav1d 1.5.5 · 53 decoders"); step 2 (the AMV encoders through JNI, checked byte for byte against the command line in CI) is done; step 3 is next. Input test clips are built in CI (`12-test-media.md`).
+Spec version 0.9.4 · Revision date 2026-11-27. The app is a decode benchmark only (v0.0.4); no converter exists yet. v0.1 step 1 (FFmpeg and dav1d in `libamvc.so`) is done and verified on the tablet (v0.0.3 shows "FFmpeg 9.1 · dav1d 1.5.5 · 53 decoders"); step 2 (the AMV encoders through JNI, checked byte for byte against the command line in CI and on the tablet) is done; step 3 is next. Input test clips are built in CI (`12-test-media.md`).
 
 ## UNVERIFIED claims
 - The player shows a "format error" at the end of the calibration clips instead of returning to the list or advancing. Cause unknown (firmware quirk or something in the file). Test: play a file made by the original script; the clips' structure (250 video and 250 audio chunks, `AMV_END_` trailer, header duration 10 s) was checked and looks normal.
@@ -12,7 +12,6 @@ Spec version 0.9.3 · Revision date 2026-11-26. The app is a decode benchmark on
 - All files access is enough to read and write the user's folders on the tablet.
 - JDK 17 in Termux creates a PKCS12 keystore by default and ignores a separate key password.
 - The Ruizu firmware plays AMV files whose picture is centred with black borders inside the window without issue.
-- On the tablet's own CPU (not qemu), amvc's encoders give the same bytes as the test-only ffmpeg and as Termux's ffmpeg. Test: run the published check tools (`amvc-encode-check-armeabi-v7a.tar.xz`) in Termux.
 - Real video averages 2 to 4 KB per frame at 160 x 128, giving 310 to 440 MB per hour (synthetic patterns measured only).
 - The player accepts frame rates other than 25 and 30.
 - On 1080p HEVC, VP9 and H.264 at release bitrates, where one hardware decoder beats software alone, a hardware plus software mix beats either alone. Test: `concurrency.fish` on D03, D05, D08.

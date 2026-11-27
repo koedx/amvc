@@ -15,12 +15,12 @@
 - Native code built with the NDK (version pinned in `engine/ffmpeg/versions.env`, read by Gradle too) and called through JNI. The AMV muxer is Kotlin (D-045).
 - FFmpeg and dav1d: pinned stable releases, linked statically into `libamvc.so` (`04-engine.md`, FFmpeg build).
 - minSdk 29 (matches the tablet; performance-point codec queries need API 29).
-- ABIs: `armeabi-v7a` and `arm64-v8a` in one APK, so other devices run native 64-bit code.
+- ABIs: `armeabi-v7a` and `arm64-v8a`. Each build makes two APKs from an ABI split: universal (both ABIs, so other devices run native 64-bit code) and armeabi-v7a only (for the tablet, which never loads the 64-bit library). Same version code and signature, so either installs over the other. x86 and x86_64 copies of AndroidX libraries are excluded.
 
 ## CI (GitHub Actions)
-- `android.yml`: installs the pinned NDK, restores or builds the static FFmpeg and dav1d libraries (cached by a hash of `engine/ffmpeg/`'s three inputs), then unit tests, lint, signed release APK, and an APK size report in the job summary (APK size against the current dev release, `libamvc.so` per ABI). The tablet cannot build on-device.
-  - Push to `main`: refreshes the rolling `dev` pre-release with `amvc-dev.apk`.
-  - Tag `v*`: publishes a normal release, which ObtainX can track.
+- `android.yml`: installs the pinned NDK, restores or builds the static FFmpeg and dav1d libraries (cached by a hash of `engine/ffmpeg/`'s three inputs), then unit tests, lint, signed release APK, and an APK size report in the job summary (both APKs against the current dev release, native libraries per ABI). The tablet cannot build on-device.
+  - Push to `main`: refreshes the rolling `dev` pre-release with `amvc-dev.apk` (universal) and `amvc-dev-armeabi-v7a.apk`.
+  - Tag `v*`: publishes a normal release with both APKs (`amvc-VERSION-SHA.apk` and `amvc-VERSION-SHA-armeabi-v7a.apk`), which ObtainX can track (filter on `armeabi-v7a` for the tablet).
   - Pull requests build unsigned.
 - `calibration.yml`: regenerates the calibration clips when `tools/calib/` changes and publishes them on the `calibration` pre-release.
 - `testclips.yml`: regenerates the input test clips when `tools/testclips/` changes and publishes them on the `testclips` pre-release (`12-test-media.md`). The source video is cached between runs.
