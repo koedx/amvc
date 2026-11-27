@@ -1,6 +1,6 @@
 # Status
 
-Spec version 0.9.5 · Revision date 2026-11-27. The app is a decode benchmark only (v0.0.5, with a storage check); no converter exists yet. v0.1 step 1 (FFmpeg and dav1d in `libamvc.so`) is done and verified on the tablet (v0.0.3 shows "FFmpeg 9.1 · dav1d 1.5.5 · 53 decoders"); step 2 (the AMV encoders through JNI, checked byte for byte against the command line in CI and on the tablet) is done; step 3 (the AMV muxer in Kotlin, byte-identical to FFmpeg's with resume, and keep-size reservation) is done; step 4 is next. Input test clips are built in CI (`12-test-media.md`).
+Spec version 0.9.6 · Revision date 2026-11-27. The app is a decode benchmark only (v0.0.5, with a storage check); no converter exists yet. v0.1 step 1 (FFmpeg and dav1d in `libamvc.so`) is done and verified on the tablet (v0.0.3 shows "FFmpeg 9.1 · dav1d 1.5.5 · 53 decoders"); step 2 (the AMV encoders through JNI, checked byte for byte against the command line in CI and on the tablet) is done; step 3 (the AMV muxer in Kotlin, byte-identical to FFmpeg's with resume, and keep-size reservation) is done; step 4 is next. Input test clips are built in CI (`12-test-media.md`).
 
 ## UNVERIFIED claims
 - The player shows a "format error" at the end of the calibration clips instead of returning to the list or advancing. Cause unknown (firmware quirk or something in the file). Test: play a file made by the original script; the clips' structure (250 video and 250 audio chunks, `AMV_END_` trailer, header duration 10 s) was checked and looks normal.
