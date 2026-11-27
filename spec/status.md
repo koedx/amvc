@@ -19,7 +19,7 @@ Spec version 0.9.5 · Revision date 2026-11-27. The app is a decode benchmark on
 - amvc's own FFmpeg build decodes as fast as Termux's ffmpeg, on which all software measurements were made.
 - Where the bitrate band edges of auto-tune source classes lie (1080p H.264: software wins at 1 Mbps, hardware at 5 Mbps); two bands per resolution are assumed.
 - Full conversion with software decoding (decode, downscale and encode sharing the four cores) stays well above the hardware decoder's 95-105 fps on 720p H.264.
-- `fallocate` in keep-size mode works on the tablet's internal shared storage and on its SD card (FAT32/exFAT), and truncating releases the reservation both below the end (resume) and at the file's own size (finish); otherwise only the free-space checks guard against a full disk. Test: bench tab, Storage check, once on an internal folder and once on the SD card.
+- `fallocate` in keep-size mode on the tablet's SD card (FAT32/exFAT). Internal shared storage refuses it (ENOTSUP, measured 2026-11-27); the SD card is reached through the same sdcardfs layer, so the same result is expected. Test: bench tab, Storage check on an SD card folder.
 - A native NEON downscale from the decoder's planes costs only a few milliseconds per 720p frame on the tablet, keeping the CPU path at the decode limit.
 - The GPU path could reach the decode limit with pipelining (several frames in flight); not pursued while the CPU path is at the limit.
 - The mono downmix keeps dialogue clear and the peak limiter is inaudible on the player (D03, E19-E28: beep on the centre channel audible).
