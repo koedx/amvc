@@ -31,7 +31,7 @@ data class BenchUiState(
     val track: VideoTrackInfo? = null,
     val decoders: List<DecoderInfo> = emptyList(),
     val decoderName: String? = null,
-    val mode: BenchMode = BenchMode.GPU,
+    val mode: BenchMode = BenchMode.NATIVE,
     val profile: OutputProfile = OutputProfile.NATIVE,
     val timeLimitMs: Long? = 60_000L,
     val probing: Boolean = false,

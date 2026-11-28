@@ -14,13 +14,18 @@ import android.os.Process
 import android.os.SystemClock
 import android.util.Log
 import android.view.Surface
+import app.softfog.amvc.engine.amv.AmvVideoEncoder
+import app.softfog.amvc.engine.geom.ColorMatrix
 import app.softfog.amvc.engine.geom.FrameDecimator
 import app.softfog.amvc.engine.geom.Geometry
 import app.softfog.amvc.engine.geom.OutputProfile
+import app.softfog.amvc.engine.geom.ScalePlan
+import app.softfog.amvc.engine.geom.SourcePicture
 import app.softfog.amvc.engine.gl.DownscaleRenderer
 import app.softfog.amvc.engine.gl.EglCore
 import app.softfog.amvc.engine.media.MediaProbe
 import app.softfog.amvc.engine.media.VideoTrackInfo
+import app.softfog.amvc.engine.scale.NativeScaler
 import kotlinx.coroutines.asCoroutineDispatcher
 import kotlinx.coroutines.withContext
 import java.nio.ByteBuffer
@@ -33,6 +38,12 @@ enum class BenchMode(val label: String) {
 
     /** Decode into CPU memory and copy every full frame, as ffmpeg's MediaCodec decoder does. */
     CPU_COPY("CPU copy"),
+
+    /** Decode into CPU memory and reduce each kept frame with the native downscale (the default path). */
+    NATIVE("Native"),
+
+    /** As NATIVE, then encode each frame with the AMV encoder: the whole video path but the muxer. */
+    NATIVE_ENCODE("Native + encode"),
 }
 
 data class BenchConfig(
@@ -84,6 +95,8 @@ data class BenchResult(
     val placementText: String,
     val thermalStart: Int,
     val thermalEnd: Int,
+    /** Native modes: per-frame stage timings and sizes, one line. */
+    val stagesText: String? = null,
 ) {
     fun report(appVersion: String, revisionDate: String): String = buildString {
         val t = config.track
@@ -102,6 +115,8 @@ data class BenchResult(
         appendLine("decoder  ${config.decoderName} (${if (config.decoderIsHardware) "hardware" else "software"})")
         appendLine("mode     ${config.mode.label} → ${config.profile.label} @ ${config.profile.fps.toInt()} fps")
         if (config.mode == BenchMode.GPU) appendLine("         $placementText · taps ${taps}x$taps")
+        if (stagesText != null) appendLine("         $placementText")
+        stagesText?.let { appendLine("stages   $it") }
         appendLine("ended    $endedBy" + (error?.let { ": $it" } ?: ""))
         appendLine("time     %.1f s wall (setup %d ms) · media %.1f s (%s → %s)".format(
             secs, setupMs, mediaSecs, formatDuration(mediaStartUs), formatDuration(mediaEndUs)))
@@ -139,8 +154,8 @@ data class BenchResult(
 }
 
 /**
- * Measures how fast a source can be decoded and reduced to the AMV frame size on this device.
- * It does not encode: the AMV encoder's own speed is measured separately (tools/bench/baseline.fish).
+ * Measures how fast a source can be decoded and reduced to the AMV frame size on this device,
+ * and in [BenchMode.NATIVE_ENCODE] also encoded (the whole video path except the muxer).
  */
 class DecodeBench(private val context: Context) {
 
@@ -163,6 +178,7 @@ class DecodeBench(private val context: Context) {
     private fun runBlocking(config: BenchConfig, onProgress: (BenchProgress) -> Unit): BenchResult {
         val track = config.track
         val gpu = config.mode == BenchMode.GPU
+        val native = config.mode == BenchMode.NATIVE || config.mode == BenchMode.NATIVE_ENCODE
         val placement = Geometry.place(config.profile, track.displayWidth, track.displayHeight)
         val taps = Geometry.tapsPerAxis(track.displayWidth, track.displayHeight, placement)
         val placementText = "picture ${placement.destWidth}x${placement.destHeight} at ${placement.destX},${placement.destY}" +
@@ -176,6 +192,13 @@ class DecodeBench(private val context: Context) {
         var surface: Surface? = null
         var callbackThread: HandlerThread? = null
         var codec: MediaCodec? = null
+        var plan: ScalePlan? = null
+        var scaler: NativeScaler? = null
+        var encoder: AmvVideoEncoder? = null
+        var packet: ByteBuffer? = null
+        var scaleNs = 0L
+        var encodeNs = 0L
+        var videoBytes = 0L
         val extractor = MediaProbe.openExtractor(context, config.uri)
 
         var endedBy = "end of file"
@@ -203,6 +226,12 @@ class DecodeBench(private val context: Context) {
                 surface = Surface(surfaceTexture)
             } else {
                 format.setInteger(MediaFormat.KEY_COLOR_FORMAT, MediaCodecInfo.CodecCapabilities.COLOR_FormatYUV420Flexible)
+            }
+            if (native) {
+                plan = ScalePlan.of(config.profile, sourcePicture(track))
+                scaler = NativeScaler(plan)
+                encoder = AmvVideoEncoder(config.profile.frameWidth, config.profile.frameHeight, config.profile.fps.toInt())
+                packet = ByteBuffer.allocateDirect(encoder.maxPacketSize)
             }
 
             codec = MediaCodec.createByCodecName(config.decoderName).apply {
@@ -257,6 +286,23 @@ class DecodeBench(private val context: Context) {
                                 renderer.readBack()
                                 rendered++
                             }
+                        } else if (native) {
+                            // Dropped frames are released untouched: no copy, no scaling.
+                            if (decision.emit) {
+                                val image = codec.getOutputImage(outIndex) ?: error("decoder gives no Image")
+                                image.use {
+                                    val t0 = System.nanoTime()
+                                    scaler!!.scale(it, -1, encoder!!)
+                                    val t1 = System.nanoTime()
+                                    scaleNs += t1 - t0
+                                    if (config.mode == BenchMode.NATIVE_ENCODE) {
+                                        videoBytes += encoder.encode(packet!!)
+                                        encodeNs += System.nanoTime() - t1
+                                    }
+                                }
+                                rendered++
+                            }
+                            codec.releaseOutputBuffer(outIndex, false)
                         } else {
                             scratch = copyFrame(codec, outIndex, info, scratch)
                             codec.releaseOutputBuffer(outIndex, false)
@@ -285,6 +331,8 @@ class DecodeBench(private val context: Context) {
             runCatching { surface?.release() }
             runCatching { surfaceTexture?.release() }
             runCatching { renderer?.release() }
+            runCatching { scaler?.close() }
+            runCatching { encoder?.close() }
             runCatching { egl?.release() }
             callbackThread?.quitSafely()
         }
@@ -306,6 +354,17 @@ class DecodeBench(private val context: Context) {
             placementText = placementText,
             thermalStart = thermalStart,
             thermalEnd = power.currentThermalStatus,
+            stagesText = if (!native) null else buildString {
+                fun ms(ns: Long) = if (rendered > 0) "%.2f".format(ns / 1e6 / rendered) else "-"
+                append("scale ${ms(scaleNs)} ms/frame (${scaler?.pass ?: "-"})")
+                if (config.mode == BenchMode.NATIVE_ENCODE) {
+                    append(" · encode ${ms(encodeNs)} ms/frame")
+                    if (rendered > 0) append(" · video %.2f KB/frame".format(videoBytes / 1024.0 / rendered))
+                }
+                plan?.let {
+                    append(" · ${it.source.matrix.name}" + if (it.source.fullRange) " full" else " limited")
+                }
+            },
         )
         Log.i(TAG, result.report("-", "-"))
         return result
@@ -362,4 +421,19 @@ class DecodeBench(private val context: Context) {
         const val FRAME_TIMEOUT_MS = 2_500L
         const val PROGRESS_INTERVAL_MS = 250L
     }
+}
+
+/** The bench's view of a track for the native downscale: 8-bit, square pixels (API 29 reports no SAR). */
+internal fun sourcePicture(track: VideoTrackInfo): SourcePicture {
+    val matrix = when (track.colorStandard) {
+        MediaFormat.COLOR_STANDARD_BT709 -> ColorMatrix.BT709
+        MediaFormat.COLOR_STANDARD_BT601_PAL, MediaFormat.COLOR_STANDARD_BT601_NTSC -> ColorMatrix.BT601
+        MediaFormat.COLOR_STANDARD_BT2020 -> ColorMatrix.BT2020
+        else -> SourcePicture.defaultMatrix(track.height)
+    }
+    return SourcePicture(
+        width = track.width - track.width % 2, height = track.height - track.height % 2,
+        rotation = track.rotationDegrees, matrix = matrix,
+        fullRange = track.colorRange == MediaFormat.COLOR_RANGE_FULL,
+    )
 }

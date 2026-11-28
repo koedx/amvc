@@ -69,6 +69,11 @@ jobs:
           tar -C dist/encode-check -cJvf dist/amvc-encode-check-armeabi-v7a.tar.xz amv_encode_check ffmpeg
           ls -l dist/amvc-encode-check-armeabi-v7a.tar.xz
 
+      # The native downscale: scalar against a double-precision reference on the host, and
+      # NEON against scalar byte for byte per ABI under qemu-user (installed in the step above).
+      - name: Check native downscale
+        run: engine/src/test/native/check-scale.sh
+
       - name: Restore signing key
         if: github.event_name != 'pull_request'
         env:

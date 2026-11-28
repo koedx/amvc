@@ -29,6 +29,17 @@ object AmvcNative {
     // Storage (engine/src/main/cpp/storage.h). Use app.softfog.amvc.engine.storage.Reservation.
     /** fallocate(fd, KEEP_SIZE, offset, length): 0 or the errno. */
     external fun storageReserve(fd: Int, offset: Long, length: Long): Int
+
+    // Downscale (engine/src/main/cpp/scale.h). Use app.softfog.amvc.engine.scale.NativeScaler.
+    external fun scalerOpen(ints: IntArray, doubles: DoubleArray, neon: Boolean): Long
+    external fun scalerScale(
+        handle: Long, y: ByteBuffer, yStride: Int, u: ByteBuffer, v: ByteBuffer, cStride: Int,
+        cropLeft: Int, cropTop: Int, field: Int, outY: ByteBuffer, outU: ByteBuffer, outV: ByteBuffer, outStrides: IntArray,
+    )
+    external fun scalerClose(handle: Long)
+    external fun scalerHasNeon(): Boolean
+    /** Address of [b] minus address of [a]; both direct buffers. */
+    external fun bufferDistance(a: ByteBuffer, b: ByteBuffer): Long
 }
 
 /** What libamvc.so was built from, as reported by the library itself. */

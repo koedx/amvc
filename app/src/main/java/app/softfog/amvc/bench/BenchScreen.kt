@@ -173,13 +173,15 @@ private fun SettingsCard(state: BenchUiState, vm: BenchViewModel) {
                 when (state.mode) {
                     BenchMode.GPU -> "Decoder draws onto the GPU, which shrinks the picture; only the small frame is read back."
                     BenchMode.CPU_COPY -> "Every full frame is copied into memory, as ffmpeg does before scaling in software."
+                    BenchMode.NATIVE -> "Frames stay in decoder memory; the native downscale reads them in place (the default path)."
+                    BenchMode.NATIVE_ENCODE -> "Native downscale, then the AMV encoder: the whole video path except writing the file."
                 },
                 style = MaterialTheme.typography.bodySmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
             )
 
             Label("Output size")
-            Segmented(OutputProfile.ALL, state.profile, { it.label }, vm::selectProfile, !state.running && state.mode == BenchMode.GPU)
+            Segmented(OutputProfile.ALL, state.profile, { it.label }, vm::selectProfile, !state.running && state.mode != BenchMode.CPU_COPY)
 
             Label("Time limit")
             Segmented(TIME_LIMITS, state.timeLimitMs, { it?.let { ms -> "${ms / 1000} s" } ?: "Whole file" }, vm::selectTimeLimit, !state.running)
@@ -256,7 +258,7 @@ private fun <T> Segmented(options: List<T>, selected: T, label: (T) -> String, o
                 onClick = { onSelect(option) },
                 shape = SegmentedButtonDefaults.itemShape(i, options.size),
                 enabled = enabled,
-            ) { Text(label(option), maxLines = 1) }
+            ) { Text(label(option), maxLines = 1, overflow = TextOverflow.Ellipsis) }
         }
     }
 }

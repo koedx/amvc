@@ -18,14 +18,20 @@ data class OutputProfile(
     val windowHeight: Int,
     val fpsNum: Int = 25,
     val fpsDen: Int = 1,
-    /** Sources wider than this have their sides trimmed down to it before fitting. */
+    /** Sources wider than this have their sides trimmed toward it before fitting. */
     val maxSourceAspect: Double = 64.0 / 45.0,
+    /** At most this share of the source width is trimmed (0.2: exactly the 16:9 amount). */
+    val maxTrimShare: Double = 0.2,
 ) {
     init {
         require(frameWidth % 16 == 0 && frameHeight % 16 == 0) { "AMV frame sides must be multiples of 16" }
         require(windowX >= 0 && windowY >= 0) { "window offset must be non-negative" }
+        require(windowX % 2 == 0 && windowY % 2 == 0 && windowWidth % 2 == 0 && windowHeight % 2 == 0) {
+            "window offset and size must be even (4:2:0 chroma)"
+        }
         require(windowX + windowWidth <= frameWidth && windowY + windowHeight <= frameHeight) { "window must fit inside the frame" }
         require(fpsNum > 0 && fpsDen > 0 && fpsNum.toDouble() / fpsDen <= 63.0) { "AMV allows at most 63 fps" }
+        require(maxTrimShare in 0.0..0.9) { "trim share must be between 0 and 0.9" }
     }
 
     val fps: Double get() = fpsNum.toDouble() / fpsDen
@@ -66,23 +72,30 @@ data class Placement(
 
 object Geometry {
 
-    /**
-     * Fits a source of the given displayed size into the profile's visible window.
-     *
-     * Rules (spec/03-geometry.md): trim the sides of over-wide sources to [OutputProfile.maxSourceAspect],
-     * then scale to fit the window keeping the aspect ratio, centered; the rest of the frame stays black.
-     * Destination sizes are rounded to even numbers so 4:2:0 chroma lines up.
-     */
+    /** Fits a source of the given displayed size (rotation and pixel shape applied); see the Double overload. */
     fun place(profile: OutputProfile, displayWidth: Int, displayHeight: Int): Placement {
         require(displayWidth > 0 && displayHeight > 0) { "source size must be positive" }
-        val sourceAspect = displayWidth.toDouble() / displayHeight
+        return place(profile, displayWidth.toDouble() / displayHeight)
+    }
+
+    /**
+     * Fits a source of the given display aspect ratio into the profile's visible window.
+     *
+     * Rules (spec/03-geometry.md): trim the sides of over-wide sources toward
+     * [OutputProfile.maxSourceAspect], removing at most [OutputProfile.maxTrimShare] of the width,
+     * then scale to fit the window keeping the aspect ratio, centered; the rest of the frame stays
+     * black. Destination sizes and offsets are even so 4:2:0 chroma lines up.
+     */
+    fun place(profile: OutputProfile, displayAspect: Double): Placement {
+        require(displayAspect > 0 && displayAspect.isFinite()) { "aspect ratio must be positive" }
+        val sourceAspect = displayAspect
 
         var cropSide = 0.0
         var aspect = sourceAspect
         if (sourceAspect > profile.maxSourceAspect) {
-            val kept = profile.maxSourceAspect / sourceAspect
+            val kept = maxOf(profile.maxSourceAspect / sourceAspect, 1.0 - profile.maxTrimShare)
             cropSide = (1.0 - kept) / 2.0
-            aspect = profile.maxSourceAspect
+            aspect = sourceAspect * kept
         }
 
         val windowAspect = profile.windowWidth.toDouble() / profile.windowHeight
@@ -92,8 +105,8 @@ object Geometry {
             evenAtLeastTwo(profile.windowHeight * aspect, profile.windowWidth) to profile.windowHeight
         }
 
-        val x = profile.windowX + (profile.windowWidth - w) / 2
-        val y = profile.windowY + (profile.windowHeight - h) / 2
+        val x = profile.windowX + (profile.windowWidth - w) / 4 * 2
+        val y = profile.windowY + (profile.windowHeight - h) / 4 * 2
         return Placement(cropSide, cropSide, 0.0, 0.0, x, y, w, h)
     }
 

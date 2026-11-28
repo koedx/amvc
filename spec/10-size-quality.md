@@ -24,7 +24,7 @@ At 25 fps, one hour of native output is roughly 270 to 400 MB of video plus 40 M
 All are cheap, and none lengthens a conversion.
 1. **Profile size**: native or 2x.
 2. **Frame rate**: video bytes scale with fps; audio stays constant. Rates where 22050 divides evenly by fps are possible (10, 15, 18, 21, 25, 30). Player acceptance of rates other than 25 and 30 is UNVERIFIED. Fewer fps also shortens conversion, since fewer frames are rendered and encoded; decode cost is unchanged.
-3. **Pre-filter**: light denoise or softening in the GPU shader before readback. Noisy sources compress better at no meaningful time cost, at the price of a softer picture. Savings are UNVERIFIED.
+3. **Pre-filter**: light softening in the native downscale's final stage, at output size. Detailed sources compress better at no meaningful time cost, at the price of a softer picture. The area average already removes most source noise, so savings are smaller than with full-size encoders; they are UNVERIFIED, and the filter is not built yet (D-052).
 
 ## Presets (no continuous slider)
 - Best: 25 fps, no filter.

@@ -1,6 +1,6 @@
 # Status
 
-Spec version 0.9.6 · Revision date 2026-11-27. The app is a decode benchmark only (v0.0.5, with a storage check); no converter exists yet. v0.1 step 1 (FFmpeg and dav1d in `libamvc.so`) is done and verified on the tablet (v0.0.3 shows "FFmpeg 9.1 · dav1d 1.5.5 · 53 decoders"); step 2 (the AMV encoders through JNI, checked byte for byte against the command line in CI and on the tablet) is done; step 3 (the AMV muxer in Kotlin, byte-identical to FFmpeg's with resume, and keep-size reservation) is done; step 4 is next. Input test clips are built in CI (`12-test-media.md`).
+Spec version 0.9.7 · Revision date 2026-11-28. The app is a decode benchmark only (v0.0.6, with a storage check); no converter exists yet. v0.1 step 1 (FFmpeg and dav1d in `libamvc.so`) is done and verified on the tablet (v0.0.3 shows "FFmpeg 9.1 · dav1d 1.5.5 · 53 decoders"); step 2 (the AMV encoders through JNI, checked byte for byte against the command line in CI and on the tablet) is done; step 3 (the AMV muxer in Kotlin, byte-identical to FFmpeg's with resume, and keep-size reservation) is done; step 4 (the native downscale, checked against a reference in CI and NEON against scalar under qemu) is done; step 5 is next. Input test clips are built in CI (`12-test-media.md`).
 
 ## UNVERIFIED claims
 - The player shows a "format error" at the end of the calibration clips instead of returning to the list or advancing. Cause unknown (firmware quirk or something in the file). Test: play a file made by the original script; the clips' structure (250 video and 250 audio chunks, `AMV_END_` trailer, header duration 10 s) was checked and looks normal.
@@ -20,7 +20,8 @@ Spec version 0.9.6 · Revision date 2026-11-27. The app is a decode benchmark on
 - Where the bitrate band edges of auto-tune source classes lie (1080p H.264: software wins at 1 Mbps, hardware at 5 Mbps); two bands per resolution are assumed.
 - Full conversion with software decoding (decode, downscale and encode sharing the four cores) stays well above the hardware decoder's 95-105 fps on 720p H.264.
 - `fallocate` in keep-size mode on the tablet's SD card (FAT32/exFAT). Internal shared storage refuses it (ENOTSUP, measured 2026-11-27); the SD card is reached through the same sdcardfs layer, so the same result is expected. Test: bench tab, Storage check on an SD card folder.
-- A native NEON downscale from the decoder's planes costs only a few milliseconds per 720p frame on the tablet, keeping the CPU path at the decode limit.
+- A native NEON downscale from the decoder's planes costs only a few milliseconds per 720p frame on the tablet, keeping the CPU path at the decode limit. Test: bench tab, Native and Native + encode, on D03 (720p) and a 1080p clip; the report shows scale and encode milliseconds per frame and "NEON".
+- The player decodes AMV frames as BT.601, so converting BT.709 sources to BT.601 gives correct colours. Test: a colour-bars clip from a BT.709 source, converted, against the same bars from a BT.601 source.
 - The GPU path could reach the decode limit with pipelining (several frames in flight); not pursued while the CPU path is at the limit.
 - The mono downmix keeps dialogue clear and the peak limiter is inaudible on the player (D03, E19-E28: beep on the centre channel audible).
 - Damaged sources (E30, E32) convert up to the damage or around it with sync intact, and the decode-error count reflects what is visible.

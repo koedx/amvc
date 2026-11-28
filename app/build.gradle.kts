@@ -5,8 +5,8 @@ plugins {
 
 // Version constants. APP_VERSION is semantic; REVISION_DATE is the ISO date of the
 // revision. They are separate on purpose and are shown together in the HUD.
-val appVersion = "0.0.5"
-val revisionDate = "2026-11-27"
+val appVersion = "0.0.6"
+val revisionDate = "2026-11-28"
 
 // versionCode derived from APP_VERSION: major * 10000 + minor * 100 + patch.
 val appVersionCode = appVersion.split(".").map(String::toInt).let { (ma, mi, pa) -> ma * 10000 + mi * 100 + pa }

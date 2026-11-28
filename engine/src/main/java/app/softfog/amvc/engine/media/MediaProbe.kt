@@ -24,6 +24,10 @@ data class VideoTrackInfo(
     val profile: Int?,
     val level: Int?,
     val colorTransfer: Int?,
+    /** MediaFormat.COLOR_STANDARD_* when the container says. */
+    val colorStandard: Int? = null,
+    /** MediaFormat.COLOR_RANGE_* when the container says. */
+    val colorRange: Int? = null,
 ) {
     /** Size as displayed, with rotation applied. */
     val displayWidth: Int get() = if (rotationDegrees % 180 == 0) width else height
@@ -93,6 +97,8 @@ object MediaProbe {
                     profile = f.intOrNull(MediaFormat.KEY_PROFILE),
                     level = f.intOrNull(MediaFormat.KEY_LEVEL),
                     colorTransfer = f.intOrNull(MediaFormat.KEY_COLOR_TRANSFER),
+                    colorStandard = f.intOrNull(MediaFormat.KEY_COLOR_STANDARD),
+                    colorRange = f.intOrNull(MediaFormat.KEY_COLOR_RANGE),
                 )
             }
             throw IllegalArgumentException("No video track in $name")

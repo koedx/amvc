@@ -1,6 +1,7 @@
 // JNI entry points of libamvc.so. Kotlin side: app.softfog.amvc.engine.jni.AmvcNative.
 #include <jni.h>
 #include <stdio.h>
+#include <stdlib.h>
 
 #include <dav1d/dav1d.h>
 #include <libavcodec/avcodec.h>
@@ -11,6 +12,7 @@
 
 #include "amv_encoders.h"
 #include "storage.h"
+#include "scale.h"
 
 // Build information, one item per line:
 //   1  FFmpeg version     2  dav1d version     3  FFmpeg license
@@ -139,4 +141,100 @@ AMVC_JNI(void, audioClose)(JNIEnv *env, jobject thiz, jlong handle) {
 AMVC_JNI(jint, storageReserve)(JNIEnv *env, jobject thiz, jint fd, jlong offset, jlong length) {
     (void)env; (void)thiz;
     return amv_storage_reserve(fd, offset, length);
+}
+
+// ---- Downscale (scale.h); Kotlin side: app.softfog.amvc.engine.scale.NativeScaler -------
+
+typedef struct {
+    AmvScaler *scaler;
+    int sample_bytes, chroma;
+} JniScaler;
+
+static void throw_iae(JNIEnv *env, const char *msg) {
+    jclass cls = (*env)->FindClass(env, "java/lang/IllegalArgumentException");
+    if (cls) (*env)->ThrowNew(env, cls, msg);
+}
+
+// ints: width, height, bits, sampleBytes, shift, chroma, rotation, dstX, dstY, dstW, dstH,
+// outW, outH, fullRange, matrix, transfer; doubles: srcX, srcY, srcW, srcH, peakNits.
+AMVC_JNI(jlong, scalerOpen)(JNIEnv *env, jobject thiz, jintArray ints, jdoubleArray doubles, jboolean neon) {
+    (void)thiz;
+    if ((*env)->GetArrayLength(env, ints) != 16 || (*env)->GetArrayLength(env, doubles) != 5) {
+        throw_iae(env, "scaler configuration has the wrong length");
+        return 0;
+    }
+    jint i[16];
+    jdouble d[5];
+    (*env)->GetIntArrayRegion(env, ints, 0, 16, i);
+    (*env)->GetDoubleArrayRegion(env, doubles, 0, 5, d);
+    AmvScaleConfig c = {
+        .width = i[0], .height = i[1], .bits = i[2], .sample_bytes = i[3], .shift = i[4], .chroma = i[5],
+        .src_x = d[0], .src_y = d[1], .src_w = d[2], .src_h = d[3],
+        .rotation = i[6], .dst_x = i[7], .dst_y = i[8], .dst_w = i[9], .dst_h = i[10],
+        .out_w = i[11], .out_h = i[12], .full_range = i[13], .matrix = i[14], .transfer = i[15],
+        .peak_nits = d[4],
+    };
+    JniScaler *j = calloc(1, sizeof(*j));
+    const char *err = "out of memory";
+    if (j) j->scaler = amv_scaler_open(&c, neon, &err);
+    if (!j || !j->scaler) {
+        free(j);
+        throw_iae(env, err ? err : "scaler configuration rejected");
+        return 0;
+    }
+    j->sample_bytes = c.sample_bytes;
+    j->chroma = c.chroma;
+    return (jlong)(intptr_t)j;
+}
+
+// Scales one picture. y, u, v: the planes' direct buffers (for NV12/NV21 the interleaved plane
+// starts at the lower of u and v); cropLeft and cropTop offset into them (even).
+AMVC_JNI(void, scalerScale)(JNIEnv *env, jobject thiz, jlong handle, jobject y, jint y_stride, jobject u, jobject v,
+                            jint c_stride, jint crop_left, jint crop_top, jint field,
+                            jobject out_y, jobject out_u, jobject out_v, jintArray out_strides) {
+    (void)thiz;
+    JniScaler *j = (JniScaler *)(intptr_t)handle;
+    uint8_t *py = direct_buffer(env, y, 1, "Y plane must be a direct ByteBuffer");
+    uint8_t *pu = py ? direct_buffer(env, u, 1, "U plane must be a direct ByteBuffer") : NULL;
+    uint8_t *pv = pu ? direct_buffer(env, v, 1, "V plane must be a direct ByteBuffer") : NULL;
+    uint8_t *oy = pv ? direct_buffer(env, out_y, 1, "output must be direct ByteBuffers") : NULL;
+    uint8_t *ou = oy ? direct_buffer(env, out_u, 1, "output must be direct ByteBuffers") : NULL;
+    uint8_t *ov = ou ? direct_buffer(env, out_v, 1, "output must be direct ByteBuffers") : NULL;
+    if (!ov) return;
+    if ((crop_left | crop_top) & 1 || crop_left < 0 || crop_top < 0) { throw_iae(env, "crop offset must be even"); return; }
+    int inter = j->chroma != AMV_CHROMA_PLANAR;
+    const uint8_t *pc = inter ? (pu < pv ? pu : pv) : pu;
+    AmvSourceFrame f = {
+        .y = py + (ptrdiff_t)crop_top * y_stride + (ptrdiff_t)crop_left * j->sample_bytes,
+        .y_stride = y_stride,
+        .u = pc + (ptrdiff_t)(crop_top / 2) * c_stride + (ptrdiff_t)(crop_left / 2) * j->sample_bytes * (inter ? 2 : 1),
+        .v = inter ? NULL : pv + (ptrdiff_t)(crop_top / 2) * c_stride + (ptrdiff_t)(crop_left / 2) * j->sample_bytes,
+        .c_stride = c_stride,
+    };
+    jint st[3];
+    (*env)->GetIntArrayRegion(env, out_strides, 0, 3, st);
+    uint8_t *out[3] = {oy, ou, ov};
+    int stride[3] = {st[0], st[1], st[2]};
+    if (amv_scale(j->scaler, &f, field, out, stride)) throw_iae(env, "bad downscale arguments");
+}
+
+AMVC_JNI(void, scalerClose)(JNIEnv *env, jobject thiz, jlong handle) {
+    (void)env; (void)thiz;
+    JniScaler *j = (JniScaler *)(intptr_t)handle;
+    if (!j) return;
+    amv_scaler_close(j->scaler);
+    free(j);
+}
+
+AMVC_JNI(jboolean, scalerHasNeon)(JNIEnv *env, jobject thiz) {
+    (void)env; (void)thiz;
+    return (jboolean)amv_scale_has_neon();
+}
+
+// Address of b minus address of a (direct buffers), to tell planar from interleaved chroma.
+AMVC_JNI(jlong, bufferDistance)(JNIEnv *env, jobject thiz, jobject a, jobject b) {
+    (void)thiz;
+    uint8_t *pa = (*env)->GetDirectBufferAddress(env, a), *pb = (*env)->GetDirectBufferAddress(env, b);
+    if (!pa || !pb) { throw_iae(env, "planes must be direct ByteBuffers"); return 0; }
+    return (jlong)(pb - pa);
 }
