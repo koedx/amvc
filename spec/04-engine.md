@@ -1,12 +1,12 @@
 # Conversion engine
 
 ## Pipeline (default: CPU path)
-1. Demux with `MediaExtractor`.
-2. Decode video with a hardware `MediaCodec` decoder into CPU memory (`Image` planes, flexible YUV 4:2:0).
+1. Demux with FFmpeg (libavformat), for hardware and software decoding alike (Decode front ends).
+2. Decode video into CPU memory, with a hardware `MediaCodec` decoder (`Image` planes) or with FFmpeg (Decoder rule).
 3. Frame-rate conversion: each decoded frame is assigned the output slot nearest its timestamp. A frame landing in an already-filled slot is released without further work; an empty slot before a frame is filled by repeating the previous encoded frame.
 4. Native code (NEON) reduces the frame straight to the output size in one pass: trim, area-average downscale, conversion to full-range BT.601, black borders (see `03-geometry.md` and Native downscale below). It reads the decoder's planes in place with their strides and writes the encoder's YUV 4:2:0 picture.
 5. Encode with FFmpeg's AMV encoder through JNI.
-6. Audio: decode, downmix to mono, resample to 22050 Hz, encode with FFmpeg's AMV ADPCM encoder. Downmix: the file's own downmix levels when it carries them (AC-3, E-AC-3, DTS); otherwise the ITU BS.775 downmix folded to mono (centre 0.707, front left and right 0.5 each, surrounds 0.354 each; in 7.1 each side and back surround 0.25), stereo as (L + R) / 2. LFE is dropped. The mix is not scaled down to rule out clipping (that would leave dialogue at about 30%); a fast peak limiter catches the rare peaks instead.
+6. Audio: decode, downmix to mono, resample to 22050 Hz, encode with FFmpeg's AMV ADPCM encoder. Downmix: the file's own downmix levels when it carries them (AC-3 and E-AC-3; FFmpeg 9.1 exports none for DTS); otherwise the ITU BS.775 downmix folded to mono (centre 0.707, front left and right 0.5 each, surrounds 0.354 each; in 7.1 each side and back surround 0.25), stereo as (L + R) / 2. LFE is dropped. The mix is not scaled down to rule out clipping (that would leave dialogue at about 30%); amvc's own peak limiter catches the rare peaks instead (Decode front ends).
 7. Write interleaved chunks with amvc's own AMV muxer (see below).
 
 Interlaced sources are not deinterlaced by a filter. Each field is a picture of its own with its own timestamp (twice the frame rate, e.g. 59.94 for 29.97i); step 4 reads only that field's lines, and step 3 keeps the field nearest each output slot. One field still has far more lines than the output (240 for DVD, 540 for 1080i, against at most 128), so nothing visible is lost and motion has no double image, and the downscale reads half the lines. Interlacing is taken from the flags: the stream's field order from the probe, and the per-frame flag where the software decoder supplies one; content is not analysed. Soft-telecined film (flagged progressive) is treated as progressive.
@@ -15,10 +15,37 @@ The downscale reads 8-bit and 10-bit planes. HDR sources (PQ or HLG transfer, BT
 
 Audio track: the job's preferred language (default English) wins: among tracks in that language, the one flagged default, otherwise the first. A file with a single audio track uses it whatever its language. When several tracks exist and none is in the preferred language (untagged tracks count as not matching), the choice goes to the preflight review (`06-batch-naming.md`), which offers the file's default track (or the first) as the suggested answer. Commentary and audio-description tracks (by their disposition flags) are never picked automatically. The Analyze screen can override the track per file, and the log records which track was used and why (language match, single track, review answer, manual pick).
 
-The decoder for each source is chosen per source class by auto-tune (below) from what the device lists for the codec, hardware or software, unless the user's engine tuning says otherwise (`11-profiles-tuning.md`).
+The decoder for each source comes from the Decoder rule (v0.1) and later from auto-tune (below), unless the user's engine tuning or per-file override says otherwise (`11-profiles-tuning.md`).
+
+## Decode front ends
+Step 5; not built yet.
+- **Probe.** FFmpeg (native) reads every source: streams, codec, profile, level, pixel format, size, pixel shape, rotation, field order, colour description, HDR peak, Dolby Vision profile, duration, bitrate, audio languages and disposition flags, cover art. It replaces the `MediaExtractor` probe.
+- **Reading.** The video and audio readers each open the source themselves, with their own file descriptor (FFmpeg's `fd` protocol duplicates the descriptor, so two readers must not share one open file). One demuxer family gives one timeline and one seek for audio and video, hardware or software.
+- **Video.** Both back ends offer the same operations: next frame with its timestamp, scale into the encoder (one field or the whole frame), seek, close. Hardware: FFmpeg packets go to `MediaCodec`, H.264 and HEVC through the `h264_mp4toannexb` and `hevc_mp4toannexb` bitstream filters; hardware decoding covers H.264, HEVC, VP8, VP9 and AV1 (AV1 packets as they are, UNVERIFIED). Software: decoded frames stay in native memory and feed `scale.c` directly. An interlaced frame yields two field pictures, the second half a frame duration later. A change of size, pixel format or pixel shape mid-file replans the downscale; the output frame size stays.
+- **Audio.** The reader returns 22050 Hz mono 16-bit samples on the video's timeline (zero at the first video picture): gaps become silence, overlaps and audio before zero are trimmed. Chain: FFmpeg decoder, libswresample (the downmix matrix and the resample, in float), limiter, 16-bit. The limiter is amvc's own, since libavfilter is not built: about 5 ms look-ahead, ceiling -1 dBFS, release about 80 ms, gain exactly 1 below the ceiling.
+- **Damage.** Both readers count decode errors for the damaged-source policy (`06-batch-naming.md`).
+- **Checks.** CI runs a native check tool per ABI under qemu-user on generated files: probe fields, video frame hashes against the ffmpeg command line for bit-exact codecs, the downmix matrix, resampled length, the limiter, and the added pixel formats. The bench tab gains software decode, an audio-only mode and peak memory.
+
+## Decoder rule
+v0.1. Hardware means a vendor hardware `MediaCodec` decoder whose advertised capabilities cover the exact stream (codec, profile, level, size, bit depth); otherwise software. A hardware decoder that fails to open, fails, or gives no frame within 5 s is replaced by software. A per-file override beats the rule.
+
+On the measured chip (Android hardware name `mt8168`, the Score 7T):
+
+| Source | Decoder |
+|---|---|
+| 10-bit or more, not 4:2:0, AV1, codecs other than H.264, HEVC and VP9 | Software |
+| 720p and below | Software |
+| Above 720p, HEVC or VP9 | Hardware |
+| Above 720p, H.264 at 0.04 bits per pixel per frame or more (about 2 Mbps at 1080p25) | Hardware |
+| Above 720p, H.264 below that | Software |
+
+The threshold, and everything above 1080p, are UNVERIFIED. Where the container gives no video bitrate it is estimated from file size and duration.
+
+On every other device: hardware whenever it covers the stream, in H.264, HEVC, VP8, VP9 or AV1; otherwise software. 10-bit goes to hardware only on Android 13 (API 33) or later with 10-bit (P010) output; on older versions it is decoded in software. All of this is UNVERIFIED, since only the tablet has been measured. The timed trials of v0.2 replace both lists.
 
 ## Native downscale
 `engine/src/main/cpp/scale.c` (no JNI; `NativeScaler` in `app.softfog.amvc.engine.scale` is the Kotlin side, and the software decode path will call the C directly). Kotlin plans once per job (`ScalePlan`): the source rectangle in stored luma pixels (trim and display rotation applied, `03-geometry.md`), the destination rectangle, rotation, bit depth, range and matrix. Per frame the caller passes the field (-1 progressive, 0 top, 1 bottom).
+- Step 5 extends the input from 4:2:0 with even sides to 4:2:2, 4:4:4, 4:1:1, grey and odd sizes (not built yet). RGB and palette video is not converted: the file is set aside with a message.
 - Input: Y plus planar (I420), NV12 or NV21 chroma, given by pointer and row stride; 1-byte samples or 2-byte samples shifted right (P010: 6; LSB-aligned 10-bit: 0), 8 to 12 bits. `NativeScaler` reads the layout from the decoder's `Image` (pixel stride and the U and V addresses) and honours its crop offset.
 - Area average with exact edge coverage: per output pixel, every source pixel under its footprint, weighted by the covered fraction; weights are 14-bit fixed point summing exactly to one per output pixel. Pass 1 streams the source rows of each output row's footprint and accumulates them (NEON where built: 16 8-bit or 8 16-bit samples per step; interleaved chroma accumulates U and V together); pass 2 reduces the accumulated row horizontally into a 16-bit grid. Both passes work in source order, so rotation costs nothing extra: the final stage reads the small grids rotated. A field is every other stored line. Upscaling (tiny sources) falls out as box sampling.
 - Final stage at output size: limited or full range of the source to full range (H.273 formulas), BT.709 and BT.2020 sources converted to BT.601 Y'CbCr (the player decodes its JPEG frames as BT.601; that it does is UNVERIFIED), HDR tone mapping, black borders (Y 0, chroma 128) and every output pixel rewritten each frame. Chroma siting (MPEG left-sited against JPEG centred) is ignored: the difference is a fraction of a source pixel inside a footprint of many.
@@ -28,13 +55,13 @@ The decoder for each source is chosen per source class by auto-tune (below) from
 - Tablet speed: the bench tab's Native and Native + encode modes report milliseconds per frame for the scale and the encode (UNVERIFIED until run).
 
 ## Input coverage
-The goal is maximum compatibility: any file that amvc's FFmpeg build can demux and decode converts, whatever its codec, bit depth, resolution or container. The user will usually pick the cheapest available source (8-bit H.264 at 720p or 360p), but 1080p and 2160p 10-bit AV1 or HEVC, legacy formats (MPEG-2, Xvid, WMV, H.263, MJPEG) and odd files must work too, only slower. Audio-only files are out of scope (`06-batch-naming.md`). `12-test-media.md` lists the clips that check this.
+The goal is maximum compatibility: any file that amvc's FFmpeg build can demux and decode converts, whatever its codec, bit depth, resolution or container (RGB and palette video excepted, Native downscale). The user will usually pick the cheapest available source (8-bit H.264 at 720p or 360p), but 1080p and 2160p 10-bit AV1 or HEVC, legacy formats (MPEG-2, Xvid, WMV, H.263, MJPEG) and odd files must work too, only slower. Audio-only files are out of scope (`06-batch-naming.md`). `12-test-media.md` lists the clips that check this.
 
 ## Optional GPU path
 The decoder renders onto a GPU surface; a shader trims and area-averages (an N x N grid of bilinear taps per output pixel); only the small frame is read back. On the tablet it measured less than half the speed of the CPU path (see Measurements), so it is not the default. It stays available for devices where auto-tune finds it faster.
 
 ## Pipeline auto-tune
-From v0.2; v0.1 chooses by rule (advertised capabilities, first-frame deadline, software fallback, the winners measured in D-032 and D-034) with a per-file override. On first use of each source class (codec, bit depth, resolution band), the engine runs a short timed trial of each candidate pipeline and decoder, and caches the fastest in `device_profile`. The user can override the choice in engine tuning.
+From v0.2; v0.1 uses the Decoder rule above. On first use of each source class (codec, bit depth, resolution band), the engine runs a short timed trial of each candidate pipeline and decoder, and caches the fastest in `device_profile`. The user can override the choice in engine tuning.
 
 A hardware decoder is skipped without a trial when its advertised capabilities (profiles and levels, supported sizes) do not cover the source. Every trial has a first-frame deadline of a few seconds: on the tablet, a 10-bit stream given to a hardware decoder produces neither a frame nor an error. A decoder that fails to open or misses the deadline is recorded as unusable for that source class, so the trial is not repeated. On the tablet the expected winners differ by class (Measurements), which is why the choice is made per class and not once per device. A source class is codec, bit depth, resolution band and bitrate band (bits per pixel per frame): at 1080p H.264 the winner flips with bitrate (software at about 1 Mbps, hardware at 5 and 8 Mbps). Where the band edges lie is UNVERIFIED; two bands per resolution are assumed until more sources are measured.
 
@@ -62,6 +89,7 @@ Components (`engine/ffmpeg/components.sh`):
 - video decoders: H.264 (8 and 10-bit), HEVC (8 and 10-bit), VP8, VP9 (profiles 0 and 2), AV1 through dav1d (FFmpeg's own AV1 decoder needs hardware acceleration), MPEG-1/2, MPEG-4 Part 2, MS-MPEG-4 v1-3 (DivX 3), H.263 and Sorenson H.263 (FLV), WMV 1/2/3, VC-1, MJPEG;
 - audio decoders: AAC (including LATM), AC-3, E-AC-3, DTS, TrueHD/MLP, MP1, MP2, MP3, Vorbis, Opus, FLAC, ALAC, WMA 1/2/Pro, PCM (integer and float, A-law, mu-law, DVD and Blu-ray);
 - demuxers: Matroska/WebM, MP4/MOV/3GP, AVI, ASF, MPEG-TS, MPEG-PS (VOB), Ogg, FLV, raw video streams (H.264, HEVC, MPEG-4, MPEG video, H.263, VC-1, MJPEG, IVF, AV1 OBU) and raw audio files (AAC/LOAS, AC-3, E-AC-3, DTS, TrueHD, MP3, FLAC, WAV, W64);
+- bitstream filters (added in step 5): `h264_mp4toannexb`, `hevc_mp4toannexb`;
 - protocols: file, fd (file descriptors from content URIs), pipe.
 
 Size (2026-11-25): `libamvc.so` is 6.50 MB for armeabi-v7a and 6.85 MB for arm64-v8a after stripping. Native libraries are stored uncompressed and page-aligned in the APK, so Android loads them in place and extracts nothing at install; the APK grew from 2.01 MB to 15.37 MB, which is also what the app takes on the device. On the tablet the arm64-v8a copy is unused, so an armeabi-v7a-only APK is published beside the universal one (D-049): 8.52 MB against 15.40 MB on 2026-11-27, saving 6.88 MB (45%) of download and of storage on the device. Whether amvc's build decodes as fast as Termux's ffmpeg is UNVERIFIED (Software decoding). AMV is a frozen format, so the app has no FFmpeg updater; Settings shows build information only.

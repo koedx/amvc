@@ -261,3 +261,28 @@ Supersedes: nothing (settles how amvc guards storage where reservation is unsupp
 What: v0.1 step 4. Native downscale in C (`scale.c`, no JNI): Kotlin plans once per job (source rectangle in stored pixels with the capped trim, display rotation and pixel shape; destination; range and matrix); C does an exact-coverage area average in two passes in source order (rows accumulated, NEON where built; then reduced horizontally), and a final stage at output size: range to full, BT.709 and BT.2020 to BT.601, HDR tone mapping (D-038, with BT.1886 as the output curve), borders, rotation. NEON and scalar give identical bytes. One thread per frame; no pre-filter yet; chroma siting ignored. Centred offsets are rounded down to even. Checked in CI on the host against a double-precision reference and per ABI under qemu-user. Bench gains Native and Native + encode modes (Native is the default). APP_VERSION 0.0.6.
 Why: Confirmed by the user. The player decodes JPEG frames as BT.601, so HD sources need the matrix change, which costs nothing at output size. Accumulating whole rows keeps memory reads sequential for every rotation and makes the hot loop a plain multiply-accumulate that NEON does 16 samples at a time; the horizontal pass then runs once per output row. Decode already uses the cores, so threads wait for a measurement. The pre-filter's savings are unverified and it was not in the v0.1 list. Odd offsets would misalign 4:2:0 chroma by half a pixel.
 Supersedes: "no colour conversion is needed" in `04-engine.md` step 4; the pre-filter "in the GPU shader" in `10-size-quality.md`; odd centring offsets (a 16:9 picture at y = 19).
+
+## D-053 · 2026-11-29
+What: FFmpeg demuxes every source, for hardware and software decoding alike; hardware video decoding is MediaCodec fed from FFmpeg's packets (H.264 and HEVC through the mp4toannexb bitstream filters). MediaExtractor is not used by the converter.
+Why: Confirmed by the user. Audio always goes through FFmpeg, so one demuxer gives one timeline and one seek for audio, video and resume, with no per-file timestamp offset to reconcile. Android's format list marks MPEG-TS as not seekable and does not list AVI, ASF or MPEG-PS. Cost: two bitstream filters in the build.
+Supersedes: "hardware video via MediaExtractor + MediaCodec" in D-045 and `00-index.md`; "Demux with MediaExtractor" in `04-engine.md`.
+
+## D-054 · 2026-11-29
+What: The native downscale also takes 4:2:2, 4:4:4, 4:1:1, grey and odd sizes, and is replanned when size, pixel format or pixel shape change mid-file. RGB and palette video is set aside with a message.
+Why: Confirmed by the user. Step 4's scaler takes only 4:2:0 with even sides, while software decoders output more, and libswscale is not built. RGB video is rare and would need a separate conversion path.
+Supersedes: nothing (narrows D-025's "any file" for RGB and palette video).
+
+## D-055 · 2026-11-29
+What: DTS is downmixed with the ITU BS.775 matrix; the file's own downmix levels are used for AC-3 and E-AC-3 only.
+Why: Confirmed by the user. In the FFmpeg 9.1 source only the AC-3 / E-AC-3 decoder exports downmix side data; the DTS decoder was not found to export any.
+Supersedes: DTS in the list of codecs whose own downmix levels are used, in `04-engine.md`.
+
+## D-056 · 2026-11-29
+What: v0.1 decoder rule. On the measured chip (hardware name mt8168): software for 10-bit and above, non-4:2:0, AV1, codecs other than H.264, HEVC and VP9, and everything at 720p and below; hardware above 720p for HEVC, VP9 and H.264 at 0.04 bits per pixel per frame or more. On every other device: hardware whenever a vendor decoder advertises the exact stream (H.264, HEVC, VP8, VP9, AV1; 10-bit only on API 33 or later with P010 output), otherwise software. Everywhere: a 5 s first-frame deadline, software fallback, per-file override.
+Why: Confirmed by the user, who asked whether the rule served stronger hardware. The tablet's winners do not carry to newer chips, where applying them would leave capable hardware decoders (AV1, 10-bit, small sources) unused. Keying the table to the measured chip avoids extrapolating from it. Hardware-first elsewhere is unmeasured; v0.2's timed trials replace both lists.
+Supersedes: the rule of D-045 (advertised capabilities and the D-032 and D-034 winners on every device).
+
+## D-057 · 2026-11-29
+What: v0.1 step 5 design. Native FFmpeg probe for everything; separate video and audio readers, each with its own file descriptor; one interface for both video back ends (next frame, scale, seek); interlaced frames as two timed fields; audio returned as 22050 Hz mono on the video's timeline (gaps silent, overlaps trimmed), through libswresample and amvc's own limiter (about 5 ms look-ahead, -1 dBFS, about 80 ms release); decode errors counted; CI check tool under qemu-user; bench gains software decode, audio-only and peak memory. Frame-rate conversion, muxing and the job stay in step 6.
+Why: Confirmed by the user. libavfilter is not built, so the limiter is amvc's; giving audio and both video back ends one timeline and one interface keeps the step 6 job independent of the decoder used.
+Supersedes: nothing.
