@@ -16,4 +16,5 @@ Principles and invariants only. Details live in `spec/`.
 - Internet is not always available. Tools and scripts work offline whenever the job allows, and check or use the network only for the step that needs it, never as an up-front gate.
 - Application id and package: `app.softfog.amvc`. Never change it, or choose a namespace for a new app, without asking the user.
 - Signing uses amvc's own keystore only. Never commit keys or passwords.
+- Local layout: project folder `~/dev/amvc/` holds the clone in `repo/` and, beside it, `keys/` and `testclips/`; nothing outside git goes inside `repo/`. APKs live only in apkdelta's central cache. Shell snippets are fish, copy/paste ready, wrapped in `tmark` / `tgrab` when the user should paste the result back.
 - For large or structural code changes, confirm understanding with the user before writing code.

@@ -25,10 +25,15 @@
 - `calibration.yml`: regenerates the calibration clips when `tools/calib/` changes and publishes them on the `calibration` pre-release.
 - `testclips.yml`: regenerates the input test clips when `tools/testclips/` changes and publishes them on the `testclips` pre-release (`12-test-media.md`). The source video is cached between runs.
 
+## Local layout (tablet, Termux home)
+- `~/dev/amvc/` is the project folder. The git clone is `~/dev/amvc/repo/`. Everything outside git sits beside it: `keys/` (signing keystore), `testclips/` (input test clips, `12-test-media.md`).
+- No APKs are kept in the project folder: apkdelta caches every app's APKs centrally in `~/dev/apkdelta/apks/<app>/`.
+
 ## Signing
 - A dedicated keystore for amvc, separate from any other app's.
 - Keystore type PKCS12. The store password and key password are the same value, because PKCS12 does not support separate ones.
 - Repository secrets: `SIGNING_KEYSTORE_B64`, `SIGNING_STORE_PASSWORD`, `SIGNING_KEY_PASSWORD`, `SIGNING_KEY_ALIAS`.
+- On the tablet the keystore lives at `~/dev/amvc/keys/amvc-release.jks`: in the project folder, outside the git clone, mode 700.
 - The keystore file and its password are backed up off the device. Losing either means no future update can install over an existing copy.
 
 ## Permissions

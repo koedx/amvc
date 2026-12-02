@@ -286,3 +286,8 @@ Supersedes: the rule of D-045 (advertised capabilities and the D-032 and D-034 w
 What: v0.1 step 5 design. Native FFmpeg probe for everything; separate video and audio readers, each with its own file descriptor; one interface for both video back ends (next frame, scale, seek); interlaced frames as two timed fields; audio returned as 22050 Hz mono on the video's timeline (gaps silent, overlaps trimmed), through libswresample and amvc's own limiter (about 5 ms look-ahead, -1 dBFS, about 80 ms release); decode errors counted; CI check tool under qemu-user; bench gains software decode, audio-only and peak memory. Frame-rate conversion, muxing and the job stay in step 6.
 Why: Confirmed by the user. libavfilter is not built, so the limiter is amvc's; giving audio and both video back ends one timeline and one interface keeps the step 6 job independent of the decoder used.
 Supersedes: nothing.
+
+## D-058 · 2026-12-02
+What: Local layout on the tablet is `~/dev/amvc/` as the project folder with the clone in `~/dev/amvc/repo/`; the signing keystore is `~/dev/amvc/keys/amvc-release.jks`; test clips are `~/dev/amvc/testclips/`; no APKs in the project folder (apkdelta's central cache, `~/dev/apkdelta/apks/<app>/`). `getclips.fish` uses `<project>/testclips` when the clone folder is named `repo`.
+Why: User decisions of 2026-12-02: per-project key folders outside the clone, project-level modularity, and one central APK cache. A key inside the working tree is one bad `git add` from being committed.
+Supersedes: the shared `~/dev/keys/` for amvc, and the clone being the project folder itself (with `testclips/` inside it).

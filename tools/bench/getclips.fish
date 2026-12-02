@@ -1,5 +1,5 @@
 #!/usr/bin/env fish
-# getclips.fish — get amvc's test clips into <repo>/testclips. Offline first.
+# getclips.fish — get amvc's test clips into <project>/testclips (beside the repo/ clone). Offline first.
 #
 # usage: fish getclips.fish [-y] [--update] [ID_PREFIX...]   e.g. D0 D10 E  (default: every clip)
 #        fish getclips.fish --remove                         delete the downloaded clips
@@ -22,7 +22,13 @@ end
 
 set -g repo koedx/amvc
 set -g root (path dirname (path dirname (path dirname (path resolve (status filename)))))
-set -g dir $root/testclips
+# Test data is not part of the clone: beside it in the project folder (<project>/repo + <project>/testclips),
+# or inside the clone's own folder when the clone is not named "repo" (the old layout).
+if test (path basename $root) = repo
+    set -g dir (path dirname $root)/testclips
+else
+    set -g dir $root/testclips
+end
 set -g edge_dir $dir/amvc-testclips-edge
 set -g edge_tar amvc-testclips-edge.tar
 set -g margin (math "64 * 1048576")
