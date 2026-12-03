@@ -22,6 +22,7 @@ import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.text.selection.SelectionContainer
 import androidx.compose.foundation.verticalScroll
+import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
@@ -30,8 +31,10 @@ import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.LinearProgressIndicator
+import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
+import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.SegmentedButton
 import androidx.compose.material3.SegmentedButtonDefaults
@@ -58,6 +61,7 @@ import app.softfog.amvc.engine.bench.BenchMode
 import app.softfog.amvc.engine.bench.BenchResult
 import app.softfog.amvc.engine.geom.OutputProfile
 import app.softfog.amvc.engine.jni.NativeBuildInfo
+import org.json.JSONObject
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -71,7 +75,15 @@ fun BenchScreen(vm: BenchViewModel = viewModel()) {
     val folderPicker = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocumentTree()) { uri ->
         if (uri != null) vm.checkStorage(uri)
     }
-    KeepScreenOn(state.running)
+    val clipsPicker = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocumentTree()) { uri ->
+        if (uri != null) vm.pickClipsFolder(uri)
+    }
+    val planImporter = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
+        if (uri != null) vm.importPlan(uri)
+    }
+    var pasting by remember { mutableStateOf(false) }
+    if (pasting) PasteDialog(onDismiss = { pasting = false }, onLoad = { vm.pastePlan(it); pasting = false })
+    KeepScreenOn(state.running || state.planRunning)
     // Proves libamvc.so loads and runs on this device's CPU; shows the failure otherwise.
     val native = remember { NativeBuildInfo.load() }
 
@@ -104,6 +116,13 @@ fun BenchScreen(vm: BenchViewModel = viewModel()) {
                 Modifier.widthIn(max = 720.dp).fillMaxWidth().verticalScroll(rememberScrollState()).padding(16.dp),
                 verticalArrangement = Arrangement.spacedBy(16.dp),
             ) {
+                PlanCard(
+                    state, vm,
+                    onImport = { planImporter.launch(arrayOf("application/json", "text/*", "application/octet-stream")) },
+                    onPaste = { pasting = true },
+                    onPickFolder = { clipsPicker.launch(state.clipsFolder) },
+                    onCopy = { state.planJson?.let { copy(context, it) } },
+                )
                 SourceCard(state, onPick = { picker.launch(arrayOf("video/*")) })
                 if (state.source != null) SettingsCard(state, vm)
                 RunCard(state, onRun = vm::run, onStop = vm::stop)
@@ -112,13 +131,125 @@ fun BenchScreen(vm: BenchViewModel = viewModel()) {
                     Row(verticalAlignment = Alignment.CenterVertically) {
                         Text("Results", style = MaterialTheme.typography.titleMedium, modifier = Modifier.weight(1f))
                         TextButton(onClick = { copy(context, state.reports.joinToString("\n\n")) }) { Text("Copy all") }
-                        TextButton(onClick = vm::clearReports, enabled = !state.running) { Text("Clear") }
+                        TextButton(onClick = vm::clearReports, enabled = !state.busy) { Text("Clear") }
                     }
                     state.reports.forEach { ReportCard(it) }
                 }
             }
         }
     }
+}
+
+/** Bench plans (D-061): a plan, the clips folder, one Run button, the results to copy. */
+@Composable
+private fun PlanCard(
+    state: BenchUiState,
+    vm: BenchViewModel,
+    onImport: () -> Unit,
+    onPaste: () -> Unit,
+    onPickFolder: () -> Unit,
+    onCopy: () -> Unit,
+) {
+    Card(Modifier.fillMaxWidth()) {
+        Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            Text("Bench plan", style = MaterialTheme.typography.titleMedium)
+            Hint("Runs a list of benchmarks over the clips folder one after another and writes the results to a file there.")
+
+            Label("Plan")
+            if (state.builtInPlans.isNotEmpty()) {
+                SingleChoiceSegmentedButtonRow(Modifier.fillMaxWidth()) {
+                    state.builtInPlans.forEachIndexed { i, name ->
+                        SegmentedButton(
+                            selected = state.planSource == "built-in $name",
+                            onClick = { vm.loadBuiltInPlan(name) },
+                            shape = SegmentedButtonDefaults.itemShape(i, state.builtInPlans.size),
+                            enabled = !state.busy,
+                        ) { Text(name, maxLines = 1, overflow = TextOverflow.Ellipsis) }
+                    }
+                }
+            }
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                OutlinedButton(onClick = onImport, enabled = !state.busy) { Text("Import…") }
+                OutlinedButton(onClick = onPaste, enabled = !state.busy) { Text("Paste…") }
+            }
+            state.plan?.let { p ->
+                Text("${p.name} · ${p.runs.size} runs · ${state.planSource}", style = MaterialTheme.typography.bodyMedium)
+                p.note?.let { Hint(it) }
+            }
+
+            Label("Clips folder")
+            Text(state.clipsFolderLabel ?: "Not chosen", style = MaterialTheme.typography.bodyMedium,
+                maxLines = 2, overflow = TextOverflow.Ellipsis)
+            FilledTonalButton(onClick = onPickFolder, enabled = !state.busy) {
+                Text(if (state.clipsFolder == null) "Choose folder…" else "Change folder…")
+            }
+
+            state.planError?.let { Text(it, color = MaterialTheme.colorScheme.error) }
+            HorizontalDivider()
+
+            if (state.planRunning) {
+                val st = state.planStatus
+                val p = state.progress
+                Text(
+                    if (st == null) "Starting…" else "Run ${st.runIndex} of ${st.runTotal} · ${st.runId} · ${st.clip}",
+                    style = MaterialTheme.typography.bodyMedium,
+                )
+                when {
+                    st?.waiting != null -> { LinearProgressIndicator(Modifier.fillMaxWidth()); Hint(st.waiting) }
+                    p != null -> {
+                        LinearProgressIndicator(progress = { p.fraction }, modifier = Modifier.fillMaxWidth())
+                        Hint("%.0f%% · %.1f s · decoded %.1f fps · output %.1f fps".format(
+                            p.fraction * 100, p.elapsedMs / 1000.0, p.decodeFps, p.outputFps))
+                    }
+                    else -> LinearProgressIndicator(Modifier.fillMaxWidth())
+                }
+                OutlinedButton(onClick = vm::stopPlan) { Text("Stop plan") }
+            } else {
+                Button(onClick = vm::runPlan, enabled = state.canRunPlan) { Text("Run plan") }
+                Hint("For valid timings: other apps closed, tablet cool. The screen stays on while it runs.")
+            }
+
+            state.planJson?.let { json ->
+                val summary = remember(json) {
+                    runCatching {
+                        val o = JSONObject(json)
+                        val arr = o.getJSONArray("summary")
+                        listOf("${o.getString("status")} · ${o.getInt("runs_done")} of ${o.getInt("runs_total")} runs") +
+                            List(arr.length()) { arr.getString(it) }
+                    }.getOrDefault(emptyList())
+                }
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Text("Plan results", style = MaterialTheme.typography.titleSmall, modifier = Modifier.weight(1f))
+                    TextButton(onClick = onCopy) { Text("Copy results") }
+                }
+                state.planResultsFile?.let { Hint("Saved as $it") }
+                state.planWriteError?.let { Text(it, color = MaterialTheme.colorScheme.error) }
+                if (summary.isNotEmpty()) ReportCard(summary.joinToString("\n"))
+            }
+        }
+    }
+}
+
+@Composable
+private fun PasteDialog(onDismiss: () -> Unit, onLoad: (String) -> Unit) {
+    var text by remember { mutableStateOf("") }
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = { Text("Paste a plan") },
+        text = {
+            OutlinedTextField(
+                value = text,
+                onValueChange = { text = it },
+                label = { Text("Plan JSON") },
+                textStyle = MaterialTheme.typography.bodySmall.copy(fontFamily = FontFamily.Monospace),
+                minLines = 6,
+                maxLines = 14,
+                modifier = Modifier.fillMaxWidth(),
+            )
+        },
+        confirmButton = { TextButton(onClick = { onLoad(text) }, enabled = text.isNotBlank()) { Text("Load") } },
+        dismissButton = { TextButton(onClick = onDismiss) { Text("Cancel") } },
+    )
 }
 
 @Composable
@@ -146,7 +277,7 @@ private fun SourceCard(state: BenchUiState, onPick: () -> Unit) {
                     color = MaterialTheme.colorScheme.onSurfaceVariant)
             }
             state.error?.let { Text(it, color = MaterialTheme.colorScheme.error) }
-            FilledTonalButton(onClick = onPick, enabled = !state.running) {
+            FilledTonalButton(onClick = onPick, enabled = !state.busy) {
                 Text(if (src == null) "Choose video" else "Choose another")
             }
         }
@@ -160,7 +291,7 @@ private fun SettingsCard(state: BenchUiState, vm: BenchViewModel) {
             Text("Settings", style = MaterialTheme.typography.titleMedium)
 
             Label("Pipeline")
-            Dropdown(BenchMode.entries, state.mode, { it.label }, vm::selectMode, !state.running)
+            Dropdown(BenchMode.entries, state.mode, { it.label }, vm::selectMode, !state.busy)
             Hint(
                 when (state.mode) {
                     BenchMode.GPU -> "Android's extractor; the decoder draws onto the GPU, which shrinks the picture. For comparison only."
@@ -176,24 +307,24 @@ private fun SettingsCard(state: BenchUiState, vm: BenchViewModel) {
                 if (state.audioStreams.isEmpty()) Hint("No audio track.")
                 else {
                     val selected = state.audioStreams.firstOrNull { it.index == state.audioIndex } ?: state.audioStreams[0]
-                    Dropdown(state.audioStreams, selected, { "s${it.index} · ${it.summary}" }, { vm.selectAudio(it.index) }, !state.running)
+                    Dropdown(state.audioStreams, selected, { "s${it.index} · ${it.summary}" }, { vm.selectAudio(it.index) }, !state.busy)
                     state.audioChoice?.let { Hint("Rule: s${it.stream?.index} (${it.reason})") }
                 }
             } else {
                 Label("Decoder")
                 state.selectedDecoder?.let { sel ->
-                    Dropdown(state.decoders, sel, { it.label }, { vm.selectDecoder(state.decoders.indexOf(it)) }, !state.running)
+                    Dropdown(state.decoders, sel, { it.label }, { vm.selectDecoder(state.decoders.indexOf(it)) }, !state.busy)
                 }
                 state.rule?.let { Hint("Decoder rule: ${it.reason}") }
             }
 
             if (state.mode != BenchMode.AUDIO) {
                 Label("Output size")
-                Segmented(OutputProfile.ALL, state.profile, { it.label }, vm::selectProfile, !state.running && state.mode != BenchMode.CPU_COPY)
+                Segmented(OutputProfile.ALL, state.profile, { it.label }, vm::selectProfile, !state.busy && state.mode != BenchMode.CPU_COPY)
             }
 
             Label("Time limit")
-            Segmented(TIME_LIMITS, state.timeLimitMs, { it?.let { ms -> "${ms / 1000} s" } ?: "Whole file" }, vm::selectTimeLimit, !state.running)
+            Segmented(TIME_LIMITS, state.timeLimitMs, { it?.let { ms -> "${ms / 1000} s" } ?: "Whole file" }, vm::selectTimeLimit, !state.busy)
         }
     }
 }
@@ -254,7 +385,7 @@ private fun StorageCard(state: BenchUiState, onPick: () -> Unit) {
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
             )
             if (state.storageChecking) LinearProgressIndicator(Modifier.fillMaxWidth())
-            FilledTonalButton(onClick = onPick, enabled = !state.storageChecking && !state.running) {
+            FilledTonalButton(onClick = onPick, enabled = !state.busy) {
                 Text("Check a folder…")
             }
         }

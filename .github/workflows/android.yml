@@ -1,7 +1,8 @@
 name: Android
 
-# Builds, tests and signs the APK. Pushes to main refresh the rolling "dev" pre-release;
-# tags named v* publish a normal release (which ObtainX can track).
+# Builds, tests and signs the APK. Every push to main publishes a pre-release tagged
+# dev-<sha7>-run<N> (apkdelta's run-number rule installs the newest as a delta; D-062) and
+# prunes all but the newest KEEP_DEV of them; tags named v* publish a normal release.
 on:
   push:
     branches: [main]
@@ -131,8 +132,10 @@ jobs:
           out=app/build/outputs/apk/release
           ls -l "$out"
           mkdir -p dist
-          cp -v "$out/app-universal-release.apk" "dist/$base.apk"
-          cp -v "$out/app-armeabi-v7a-release.apk" "dist/$base-armeabi-v7a.apk"
+          # Unsigned builds (pull requests) are named *-release-unsigned.apk.
+          suffix=""; [ -n "$AMVC_KEYSTORE_PATH" ] || suffix="-unsigned"
+          cp -v "$out/app-universal-release$suffix.apk" "dist/$base.apk"
+          cp -v "$out/app-armeabi-v7a-release$suffix.apk" "dist/$base-armeabi-v7a.apk"
           apksigner=$(ls -d "$ANDROID_HOME"/build-tools/* | sort -V | tail -n1)/apksigner
           if [ -n "$AMVC_KEYSTORE_PATH" ]; then
             for f in "dist/$base.apk" "dist/$base-armeabi-v7a.apk"; do
@@ -148,16 +151,20 @@ jobs:
           GH_TOKEN: ${{ github.token }}
         run: |
           mib() { awk "BEGIN {printf \"%.2f\", $1/1048576}"; }
+          # The newest earlier dev-* pre-release, to compare with (matched by name suffix).
+          prev=$(gh api "repos/${GITHUB_REPOSITORY}/releases?per_page=30" \
+            --jq '[.[] | select(.tag_name | test("^dev-[0-9a-f]+-run[0-9]+$"))] | sort_by(.tag_name | capture("-run(?<n>[0-9]+)$").n | tonumber) | last | .tag_name // empty' 2>/dev/null || true)
           release_size() {
-            gh api "repos/${GITHUB_REPOSITORY}/releases/tags/dev" \
-              --jq ".assets[] | select(.name == \"$1\") | .size" 2>/dev/null || true
+            [ -n "$prev" ] || return 0
+            gh api "repos/${GITHUB_REPOSITORY}/releases/tags/$prev" \
+              --jq ".assets[] | select(.name | endswith(\"$1\")) | .size" 2>/dev/null | head -n1 || true
           }
           {
             echo "### APK size"
             echo
-            echo "| APK | This build (bytes) | MiB | Current dev release (bytes) | MiB |"
+            echo "| APK | This build (bytes) | MiB | Previous dev build ${prev:-none} (bytes) | MiB |"
             echo "|---|---:|---:|---:|---:|"
-            for pair in "${{ steps.apk.outputs.name }}:amvc-dev.apk" "${{ steps.apk.outputs.name_v7a }}:amvc-dev-armeabi-v7a.apk"; do
+            for pair in "${{ steps.apk.outputs.name }}:-${GITHUB_SHA::7}.apk" "${{ steps.apk.outputs.name_v7a }}:-armeabi-v7a.apk"; do
               apk="dist/${pair%%:*}"; asset="${pair#*:}"
               size=$(stat -c%s "$apk"); before=$(release_size "$asset")
               if [ -n "$before" ]; then
@@ -181,22 +188,34 @@ jobs:
             dist/${{ steps.apk.outputs.name }}
             dist/${{ steps.apk.outputs.name_v7a }}
 
-      - name: Refresh dev pre-release
+      - name: Publish dev pre-release
         if: github.event_name == 'push' && github.ref == 'refs/heads/main' && env.AMVC_KEYSTORE_PATH != ''
         env:
           GH_TOKEN: ${{ github.token }}
+          KEEP_DEV: "5"
         run: |
-          git tag -f dev
-          git push -f origin dev
-          cp -v "dist/${{ steps.apk.outputs.name }}" dist/amvc-dev.apk
-          cp -v "dist/${{ steps.apk.outputs.name_v7a }}" dist/amvc-dev-armeabi-v7a.apk
-          notes="Rolling development build of ${GITHUB_SHA::7} (v${{ steps.apk.outputs.version }}). Replaced on every push to main."
-          if gh release view dev >/dev/null 2>&1; then
-            gh release edit dev --prerelease --title "Development build" --notes "$notes"
+          tag="dev-${GITHUB_SHA::7}-run${GITHUB_RUN_NUMBER}"
+          notes="Development build of ${GITHUB_SHA::7} (v${{ steps.apk.outputs.version }}), workflow run ${GITHUB_RUN_NUMBER}. Install or update with: apkdelta amvc"
+          files=("dist/${{ steps.apk.outputs.name }}" "dist/${{ steps.apk.outputs.name_v7a }}" dist/amvc-encode-check-armeabi-v7a.tar.xz)
+          if gh release view "$tag" >/dev/null 2>&1; then
+            # A re-run of the same workflow run: same tag, assets replaced.
+            gh release upload "$tag" "${files[@]}" --clobber
           else
-            gh release create dev --prerelease --title "Development build" --notes "$notes"
+            gh release create "$tag" "${files[@]}" --prerelease --target "$GITHUB_SHA" --title "Development build $tag" --notes "$notes"
           fi
-          gh release upload dev dist/amvc-dev.apk dist/amvc-dev-armeabi-v7a.apk dist/amvc-encode-check-armeabi-v7a.tar.xz --clobber
+          # Prune: keep the newest KEEP_DEV dev-* pre-releases (by run number), delete the rest
+          # with their tags. Also removes the old rolling "dev" release (D-062 replaced it).
+          gh api "repos/${GITHUB_REPOSITORY}/releases?per_page=100" --paginate \
+            --jq '.[] | select(.tag_name | test("^dev-[0-9a-f]+-run[0-9]+$")) | .tag_name' \
+            | awk -F'-run' '{print $2" "$0}' | sort -n -k1 | cut -d' ' -f2 \
+            | head -n -"$KEEP_DEV" | while read -r old; do
+                echo "pruning $old"
+                gh release delete "$old" --yes --cleanup-tag
+              done
+          if gh release view dev >/dev/null 2>&1; then
+            echo "removing the old rolling dev release"
+            gh release delete dev --yes --cleanup-tag
+          fi
 
       - name: Publish tagged release
         if: startsWith(github.ref, 'refs/tags/v') && env.AMVC_KEYSTORE_PATH != ''
