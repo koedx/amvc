@@ -1,6 +1,6 @@
 # amvc — spec index
 
-Spec version: 0.9.10 · Revision date: 2026-12-03
+Spec version: 0.9.11 · Revision date: 2026-12-03
 
 Note: the app tracks `APP_VERSION` (semantic) and `REVISION_DATE` (ISO date) as two separate constants and shows both together in the HUD. The line above is the spec's own version, not the app's.
 
@@ -32,6 +32,7 @@ Each topic file states the **current design only** and is edited in place. Histo
   4. Native NEON downscale (8/10-bit planes, strides, rotation, pixel shape, field selection, capped trim, borders, limited to full range, HDR tone-map at output size) with a scalar C version tested on the CI host; tablet timing in the app's bench screen.
   5. Decode front ends: FFmpeg probes and demuxes everything; hardware video through MediaCodec, fed from that demuxer; software video decoded natively; audio always through FFmpeg (downmix, resample, limiter) (`04-engine.md`, Decode front ends).
   6. Job: frame-rate conversion, interleave, 5 s checkpoints (fsync before the row), Room resume, foreground service with Pause and Cancel, single-file preflight (storage, audio track, damage policy), minimal screen (file, output folder, Start, Pause, Resume, progress) beside the bench tab.
+  Between 5 and 6: bench plans (D-061), one tap runs the tablet checks over the clips folder and writes a results file (`07-ui.md`, Bench plans).
   Then the tablet verification: convert the clip set and play it on the player. Decoder choice in v0.1 is a rule (`04-engine.md`, Decoder rule) with a per-file override; timed auto-tune comes with v0.2. Not in v0.1: batch, naming, queue, Analyze, GPU path, several files at once.
 - v0.2: batch, naming templates, job queue, timed pipeline auto-tune, concurrency
 - v0.3: Analyze panel and estimates

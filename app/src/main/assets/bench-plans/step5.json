@@ -1,0 +1,43 @@
+{
+ "format": "amvc-bench-plan/1",
+ "name": "step5",
+ "note": "v0.1 step 5 tablet verification: the decoder rule (hardware) with Native and Native + encode, forced hardware fallback, FFmpeg software incl. 2160p peak memory, Audio only, Jellyfin clips. About 15-25 min with cool-down waits. Needs the D clips, the edge set (getclips.fish) and testclips/jellyfin; missing clips are skipped.",
+ "defaults": {"mode": "native", "decoder": "rule", "profile": "native", "limit_s": "whole", "stall_s": 120, "cool_wait_s": 180},
+ "runs": [
+  {"id": "hw-D02", "clip": "D02_*"},
+  {"id": "hw-D02-enc", "clip": "D02_*", "mode": "native_encode"},
+  {"id": "hw-D03", "clip": "D03_*"},
+  {"id": "hw-D03-enc", "clip": "D03_*", "mode": "native_encode"},
+  {"id": "hw-D05", "clip": "D05_*"},
+  {"id": "hw-D05-enc", "clip": "D05_*", "mode": "native_encode"},
+  {"id": "hw-D08", "clip": "D08_*"},
+  {"id": "hw-D08-enc", "clip": "D08_*", "mode": "native_encode"},
+  {"id": "hw-D19", "clip": "D19_*"},
+  {"id": "hw-D19-enc", "clip": "D19_*", "mode": "native_encode"},
+
+  {"id": "fb-D04", "clip": "D04_*", "decoder": "hardware", "limit_s": 60, "expect": "fallback", "note": "H.264 High 10: hardware gives no frame; software should take over within 5 s"},
+  {"id": "fb-D06", "clip": "D06_*", "decoder": "hardware", "limit_s": 60, "expect": "fallback", "note": "HEVC Main 10: hardware gives no frame; software should take over within 5 s"},
+
+  {"id": "sw-D02", "clip": "D02_*", "decoder": "ffmpeg", "limit_s": 30},
+  {"id": "sw-D03", "clip": "D03_*", "decoder": "ffmpeg", "limit_s": 30},
+  {"id": "sw-D05", "clip": "D05_*", "decoder": "ffmpeg", "limit_s": 30},
+  {"id": "sw-D06", "clip": "D06_*", "decoder": "ffmpeg", "limit_s": 30},
+  {"id": "sw-D07", "clip": "D07_*", "decoder": "ffmpeg", "limit_s": 30, "note": "2160p HDR10: peak memory and tone mapping"},
+  {"id": "sw-D08", "clip": "D08_*", "decoder": "ffmpeg", "limit_s": 30},
+  {"id": "sw-D10", "clip": "D10_*", "decoder": "ffmpeg", "limit_s": 30},
+  {"id": "sw-D11", "clip": "D11_*", "decoder": "ffmpeg", "limit_s": 30},
+  {"id": "sw-D12", "clip": "D12_*", "decoder": "ffmpeg", "limit_s": 30, "note": "2160p AV1 10-bit: peak memory"},
+
+  {"id": "au-E20", "clip": "E20_*", "mode": "audio"},
+  {"id": "au-E21", "clip": "E21_*", "mode": "audio"},
+  {"id": "au-E22", "clip": "E22_*", "mode": "audio"},
+  {"id": "au-E23", "clip": "E23_*", "mode": "audio"},
+  {"id": "au-E24", "clip": "E24_*", "mode": "audio"},
+  {"id": "au-E25", "clip": "E25_*", "mode": "audio"},
+
+  {"id": "jf-1080-avc", "clip": "jellyfin/*1080p AVC 20M*", "mode": "native_encode"},
+  {"id": "jf-4k-avc", "clip": "jellyfin/*4K AVC 40M*", "mode": "native_encode"},
+  {"id": "jf-4k-hevc", "clip": "jellyfin/*4K HEVC 8bit 40M*", "mode": "native_encode"},
+  {"id": "jf-1080-avc-sw", "clip": "jellyfin/*1080p AVC 20M*", "decoder": "ffmpeg", "limit_s": 30}
+ ]
+}
