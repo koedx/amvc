@@ -39,7 +39,7 @@ Spec version 0.9.11 · Revision date 2026-12-03. The app is a decode benchmark o
 - The audio front end runs well above real time on the tablet for the heaviest audio (TrueHD, DTS, FLAC 7.1 at 96 kHz, PCM 24-bit 96 kHz: E21-E25). Test: bench tab, Audio only.
 - Bench plans (D-061) run end to end on the tablet: the built-in `step5` plan finds the clips, the results file is written and synced after every run, Copy results works, and the stall watchdog stops a hung hardware decoder. Test: Run plan with `step5`.
 - The tablet's Termux file provider grants a persisted folder (tree) on `~/dev/amvc/testclips` that amvc can list, read and create the results file in (`07-ui.md`, Bench plans). Fallback: a copy of the clips in a shared folder.
-- The per-run `dev-*` pre-releases (D-062) install as deltas with `apkdelta amvc` (first run: full download, as the installed v0.0.7 came from the rolling `dev` release), and CI's pruning keeps 5.
+- The per-run `dev-*` pre-releases (D-062) install as deltas with `apkdelta amvc` (the first one seeded from the v0.0.7 installed from the old rolling `dev` release, same key), and CI's pruning keeps 5.
 - The tablet's system file picker opens at the location passed (`DocumentsContract.EXTRA_INITIAL_URI`) for both bench pickers (D-059).
 
 ## Open questions
