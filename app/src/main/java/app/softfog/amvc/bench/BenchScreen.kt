@@ -3,6 +3,9 @@ package app.softfog.amvc.bench
 import android.content.ClipData
 import android.content.ClipboardManager
 import android.content.Context
+import android.content.Intent
+import android.net.Uri
+import android.provider.DocumentsContract
 import android.view.WindowManager
 import androidx.activity.compose.LocalActivity
 import androidx.activity.compose.rememberLauncherForActivityResult
@@ -61,7 +64,8 @@ import app.softfog.amvc.engine.jni.NativeBuildInfo
 fun BenchScreen(vm: BenchViewModel = viewModel()) {
     val state by vm.state.collectAsStateWithLifecycle()
     val context = LocalContext.current
-    val picker = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
+    // Both pickers open where they were last used (D-059); the system picker treats it as a hint.
+    val picker = rememberLauncherForActivityResult(OpenDocumentFrom { vm.videoPickerStart }) { uri ->
         if (uri != null) vm.pickSource(uri)
     }
     val folderPicker = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocumentTree()) { uri ->
@@ -101,9 +105,9 @@ fun BenchScreen(vm: BenchViewModel = viewModel()) {
                 verticalArrangement = Arrangement.spacedBy(16.dp),
             ) {
                 SourceCard(state, onPick = { picker.launch(arrayOf("video/*")) })
-                if (state.track != null) SettingsCard(state, vm)
+                if (state.source != null) SettingsCard(state, vm)
                 RunCard(state, onRun = vm::run, onStop = vm::stop)
-                StorageCard(state, onPick = { folderPicker.launch(null) })
+                StorageCard(state, onPick = { folderPicker.launch(vm.folderPickerStart) })
                 if (state.reports.isNotEmpty()) {
                     Row(verticalAlignment = Alignment.CenterVertically) {
                         Text("Results", style = MaterialTheme.typography.titleMedium, modifier = Modifier.weight(1f))
@@ -122,27 +126,28 @@ private fun SourceCard(state: BenchUiState, onPick: () -> Unit) {
     Card(Modifier.fillMaxWidth()) {
         Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
             Text("Source", style = MaterialTheme.typography.titleMedium)
-            val t = state.track
+            val src = state.source
             when {
                 state.probing -> Text("Reading file…")
-                t != null -> {
-                    Text(t.displayName, style = MaterialTheme.typography.bodyLarge, maxLines = 2, overflow = TextOverflow.Ellipsis)
+                src != null -> {
+                    Text(src.displayName, style = MaterialTheme.typography.bodyLarge, maxLines = 2, overflow = TextOverflow.Ellipsis)
                     Text(
-                        "${t.codecLabel} · ${t.displayWidth}×${t.displayHeight}" +
-                            (t.frameRate?.let { " · %.2f fps".format(it) } ?: "") +
-                            " · ${BenchResult.formatDuration(t.durationUs)}" +
-                            (t.sizeBytes?.let { " · %.1f MB".format(it / 1_048_576.0) } ?: "") +
-                            (if (t.isHdr) " · HDR" else ""),
+                        "${src.format} · ${BenchResult.formatDuration(src.durationUs)}" +
+                            (src.sizeBytes?.let { " · %.1f MB".format(it / 1_048_576.0) } ?: "") +
+                            " · ${src.audio.size} audio track" + (if (src.audio.size == 1) "" else "s"),
                         style = MaterialTheme.typography.bodyMedium,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                     )
+                    src.video?.let {
+                        Text(it.summary, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    }
                 }
                 else -> Text("Pick a video to measure decode and downscale speed on this device.",
                     color = MaterialTheme.colorScheme.onSurfaceVariant)
             }
             state.error?.let { Text(it, color = MaterialTheme.colorScheme.error) }
             FilledTonalButton(onClick = onPick, enabled = !state.running) {
-                Text(if (t == null) "Choose video" else "Choose another")
+                Text(if (src == null) "Choose video" else "Choose another")
             }
         }
     }
@@ -154,40 +159,63 @@ private fun SettingsCard(state: BenchUiState, vm: BenchViewModel) {
         Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
             Text("Settings", style = MaterialTheme.typography.titleMedium)
 
-            Label("Decoder")
-            var open by remember { mutableStateOf(false) }
-            Box {
-                OutlinedButton(onClick = { open = true }, enabled = !state.running, modifier = Modifier.fillMaxWidth()) {
-                    Text(state.selectedDecoder?.label ?: "None available", maxLines = 2, overflow = TextOverflow.Ellipsis)
-                }
-                DropdownMenu(expanded = open, onDismissRequest = { open = false }) {
-                    state.decoders.forEach { d ->
-                        DropdownMenuItem(text = { Text(d.label) }, onClick = { vm.selectDecoder(d.name); open = false })
-                    }
-                }
-            }
-
             Label("Pipeline")
-            Segmented(BenchMode.entries, state.mode, { it.label }, vm::selectMode, !state.running)
-            Text(
+            Dropdown(BenchMode.entries, state.mode, { it.label }, vm::selectMode, !state.running)
+            Hint(
                 when (state.mode) {
-                    BenchMode.GPU -> "Decoder draws onto the GPU, which shrinks the picture; only the small frame is read back."
-                    BenchMode.CPU_COPY -> "Every full frame is copied into memory, as ffmpeg does before scaling in software."
-                    BenchMode.NATIVE -> "Frames stay in decoder memory; the native downscale reads them in place (the default path)."
-                    BenchMode.NATIVE_ENCODE -> "Native downscale, then the AMV encoder: the whole video path except writing the file."
+                    BenchMode.GPU -> "Android's extractor; the decoder draws onto the GPU, which shrinks the picture. For comparison only."
+                    BenchMode.CPU_COPY -> "Android's extractor; every full frame is copied into memory, as ffmpeg does. For comparison only."
+                    BenchMode.NATIVE -> "The converter's path: FFmpeg reads the file, the chosen decoder decodes, the native downscale reads the frames in place."
+                    BenchMode.NATIVE_ENCODE -> "As Native, then the AMV encoder: the whole video path except writing the file."
+                    BenchMode.AUDIO -> "The converter's audio: decode, downmix to mono, resample to 22050 Hz, limiter."
                 },
-                style = MaterialTheme.typography.bodySmall,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
             )
 
-            Label("Output size")
-            Segmented(OutputProfile.ALL, state.profile, { it.label }, vm::selectProfile, !state.running && state.mode != BenchMode.CPU_COPY)
+            if (state.mode == BenchMode.AUDIO) {
+                Label("Audio track")
+                if (state.audioStreams.isEmpty()) Hint("No audio track.")
+                else {
+                    val selected = state.audioStreams.firstOrNull { it.index == state.audioIndex } ?: state.audioStreams[0]
+                    Dropdown(state.audioStreams, selected, { "s${it.index} · ${it.summary}" }, { vm.selectAudio(it.index) }, !state.running)
+                    state.audioChoice?.let { Hint("Rule: s${it.stream?.index} (${it.reason})") }
+                }
+            } else {
+                Label("Decoder")
+                state.selectedDecoder?.let { sel ->
+                    Dropdown(state.decoders, sel, { it.label }, { vm.selectDecoder(state.decoders.indexOf(it)) }, !state.running)
+                }
+                state.rule?.let { Hint("Decoder rule: ${it.reason}") }
+            }
+
+            if (state.mode != BenchMode.AUDIO) {
+                Label("Output size")
+                Segmented(OutputProfile.ALL, state.profile, { it.label }, vm::selectProfile, !state.running && state.mode != BenchMode.CPU_COPY)
+            }
 
             Label("Time limit")
             Segmented(TIME_LIMITS, state.timeLimitMs, { it?.let { ms -> "${ms / 1000} s" } ?: "Whole file" }, vm::selectTimeLimit, !state.running)
         }
     }
 }
+
+@Composable
+private fun <T> Dropdown(options: List<T>, selected: T, label: (T) -> String, onSelect: (T) -> Unit, enabled: Boolean) {
+    var open by remember { mutableStateOf(false) }
+    Box {
+        OutlinedButton(onClick = { open = true }, enabled = enabled, modifier = Modifier.fillMaxWidth()) {
+            Text(label(selected), maxLines = 2, overflow = TextOverflow.Ellipsis)
+        }
+        DropdownMenu(expanded = open, onDismissRequest = { open = false }) {
+            options.forEach { o ->
+                DropdownMenuItem(text = { Text(label(o)) }, onClick = { onSelect(o); open = false })
+            }
+        }
+    }
+}
+
+@Composable
+private fun Hint(text: String) =
+    Text(text, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
 
 @Composable
 private fun RunCard(state: BenchUiState, onRun: () -> Unit, onStop: () -> Unit) {
@@ -206,6 +234,8 @@ private fun RunCard(state: BenchUiState, onRun: () -> Unit, onStop: () -> Unit) 
                 OutlinedButton(onClick = onStop) { Text("Stop") }
             } else {
                 Button(onClick = onRun, enabled = state.canRun) { Text("Run benchmark") }
+                if (state.source != null) state.blocker?.let { Hint(it) }
+                Hint("For valid timings: other apps closed, screen on, tablet cool.")
             }
         }
     }
@@ -270,6 +300,17 @@ private fun KeepScreenOn(on: Boolean) {
         if (on) activity.window.addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
         onDispose { activity.window.clearFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON) }
     }
+}
+
+/**
+ * The system file picker opened at [start] (DocumentsContract.EXTRA_INITIAL_URI, API 26+): a
+ * folder's document URI, or a file's, whose folder the picker then shows.
+ */
+private class OpenDocumentFrom(private val start: () -> Uri?) : ActivityResultContracts.OpenDocument() {
+    override fun createIntent(context: Context, input: Array<String>): Intent =
+        super.createIntent(context, input).apply {
+            start()?.let { putExtra(DocumentsContract.EXTRA_INITIAL_URI, it) }
+        }
 }
 
 private fun copy(context: Context, text: String) {

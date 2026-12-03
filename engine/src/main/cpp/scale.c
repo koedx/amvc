@@ -93,6 +93,7 @@ enum { MODE_SIMPLE, MODE_MATRIX, MODE_HDR };
 struct AmvScaler {
     AmvScaleConfig c;
     int neon;
+    int gray;                // no chroma planes
     int bx, by;              // luma grid columns, rows (source orientation)
     Axis lx, cx;             // horizontal: luma, chroma
     Axis ly[3], cy[3];       // vertical: progressive, top field, bottom field
@@ -203,7 +204,9 @@ AmvScaler *amv_scaler_open(const AmvScaleConfig *config, int use_neon, const cha
     const AmvScaleConfig *c = &s->c;
     s->neon = use_neon && AMV_NEON;
 
-    if (c->width < 2 || c->height < 2 || (c->width | c->height) & 1) FAIL("source size must be even");
+    if (c->width < 1 || c->height < 1) FAIL("empty source picture");
+    if (c->subsampling < AMV_SUB_420 || c->subsampling > AMV_SUB_GRAY) FAIL("unknown chroma subsampling");
+    if (c->chroma != AMV_CHROMA_PLANAR && c->subsampling != AMV_SUB_420) FAIL("interleaved chroma is 4:2:0 only");
     if (c->bits < 8 || c->bits > 12) FAIL("bits must be 8 to 12");
     if (c->sample_bytes != 1 && c->sample_bytes != 2) FAIL("sample size must be 1 or 2 bytes");
     if (c->sample_bytes == 1 && c->bits != 8) FAIL("1-byte samples are 8-bit");
@@ -221,28 +224,44 @@ AmvScaler *amv_scaler_open(const AmvScaleConfig *config, int use_neon, const cha
     int rotated = c->rotation % 180 != 0;
     s->bx = rotated ? c->dst_h : c->dst_w;
     s->by = rotated ? c->dst_w : c->dst_h;
-    int cw = c->width / 2, ch = c->height / 2;
+    s->gray = c->subsampling == AMV_SUB_GRAY;
+    // Chroma plane size: the luma size divided by the subsampling, rounded up.
+    static const int shift_x[] = {1, 1, 0, 2, 0, 0}, shift_y[] = {1, 0, 0, 0, 1, 0};
+    int sx = shift_x[c->subsampling], sy = shift_y[c->subsampling];
+    double dx = (double)(1 << sx), dy = (double)(1 << sy);
+    int cw = (c->width + (1 << sx) - 1) >> sx, ch = (c->height + (1 << sy) - 1) >> sy;
 
     if (axis_build(&s->lx, c->src_x, c->src_w, s->bx, c->width)) FAIL("bad horizontal range");
-    if (axis_build(&s->cx, c->src_x / 2, c->src_w / 2, s->bx / 2, cw)) FAIL("bad horizontal range");
     if (axis_build(&s->ly[0], c->src_y, c->src_h, s->by, c->height)) FAIL("bad vertical range");
-    if (axis_build(&s->cy[0], c->src_y / 2, c->src_h / 2, s->by / 2, ch)) FAIL("bad vertical range");
+    if (!s->gray) {
+        if (axis_build(&s->cx, c->src_x / dx, c->src_w / dx, s->bx / 2, cw)) FAIL("bad horizontal range");
+        if (axis_build(&s->cy[0], c->src_y / dy, c->src_h / dy, s->by / 2, ch)) FAIL("bad vertical range");
+    }
     for (int f = 0; f < 2; f++) {
-        // Field f holds stored rows f, f + 2, ...: luma height / 2 rows, chroma (ch - f + 1) / 2.
-        if (axis_build(&s->ly[1 + f], c->src_y / 2, c->src_h / 2, s->by, c->height / 2)) FAIL("bad field range");
+        // Field f holds stored rows f, f + 2, ... of each plane: (rows - f + 1) / 2 of them.
+        int lfr = (c->height - f + 1) / 2;
+        if (lfr < 1 || axis_build(&s->ly[1 + f], c->src_y / 2, c->src_h / 2, s->by, lfr)) FAIL("bad field range");
+        if (s->gray) continue;
         int cfr = (ch - f + 1) / 2;
-        if (cfr < 1 || axis_build(&s->cy[1 + f], c->src_y / 4, c->src_h / 4, s->by / 2, cfr)) FAIL("bad field range");
+        if (cfr < 1 || axis_build(&s->cy[1 + f], c->src_y / dy / 2, c->src_h / dy / 2, s->by / 2, cfr)) FAIL("bad field range");
     }
 
     s->norm_shift = c->bits - 2;
     int inter = c->chroma != AMV_CHROMA_PLANAR;
+    size_t cgrid = (size_t)(s->bx / 2) * (s->by / 2);
     s->acc_y = malloc(sizeof(uint32_t) * (size_t)(s->lx.hi - s->lx.lo));
-    s->acc_u = malloc(sizeof(uint32_t) * (size_t)(s->cx.hi - s->cx.lo) * (inter ? 2 : 1));
-    s->acc_v = inter ? NULL : malloc(sizeof(uint32_t) * (size_t)(s->cx.hi - s->cx.lo));
     s->gy = malloc(sizeof(uint16_t) * (size_t)s->bx * s->by);
-    s->gu = malloc(sizeof(uint16_t) * (size_t)(s->bx / 2) * (s->by / 2));
-    s->gv = malloc(sizeof(uint16_t) * (size_t)(s->bx / 2) * (s->by / 2));
-    if (!s->acc_y || !s->acc_u || (!inter && !s->acc_v) || !s->gy || !s->gu || !s->gv) FAIL("out of memory");
+    s->gu = malloc(sizeof(uint16_t) * cgrid);
+    s->gv = malloc(sizeof(uint16_t) * cgrid);
+    if (!s->acc_y || !s->gy || !s->gu || !s->gv) FAIL("out of memory");
+    if (s->gray) {
+        // Neutral chroma (code 2^(bits - 1)) in normalised units, for both ranges.
+        for (size_t i = 0; i < cgrid; i++) s->gu[i] = s->gv[i] = 32768;
+    } else {
+        s->acc_u = malloc(sizeof(uint32_t) * (size_t)(s->cx.hi - s->cx.lo) * (inter ? 2 : 1));
+        s->acc_v = inter ? NULL : malloc(sizeof(uint32_t) * (size_t)(s->cx.hi - s->cx.lo));
+        if (!s->acc_u || (!inter && !s->acc_v)) FAIL("out of memory");
+    }
 
     // Normalised value n = code << (16 - bits) to Y in [0,1] and C in [-0.5,0.5] (H.273).
     double unit = (double)(1 << (16 - c->bits));          // n per code value
@@ -493,13 +512,15 @@ void amv_scale_finish(AmvScaler *s, const uint16_t *gy, const uint16_t *gu, cons
 // ---- Scale --------------------------------------------------------------------------------
 
 int amv_scale(AmvScaler *s, const AmvSourceFrame *in, int field, uint8_t *const out[3], const int out_stride[3]) {
-    if (!s || !in || !in->y || !in->u || !out || !out[0] || !out[1] || !out[2]) return -1;
+    if (!s || !in || !in->y || (!s->gray && !in->u) || !out || !out[0] || !out[1] || !out[2]) return -1;
     if (field < -1 || field > 1) return -1;
     const AmvScaleConfig *c = &s->c;
     int t = field + 1;                       // table set: 0 progressive, 1 top, 2 bottom
     int rstep = field < 0 ? 1 : 2, roff = field < 0 ? 0 : field;
     plane(s, in->y, in->y_stride, &s->ly[t], &s->lx, 0, rstep, roff, s->acc_y, s->gy, NULL, 0);
-    if (c->chroma == AMV_CHROMA_PLANAR) {
+    if (s->gray) {
+        // gu and gv hold neutral chroma from open.
+    } else if (c->chroma == AMV_CHROMA_PLANAR) {
         if (!in->v) return -1;
         plane(s, in->u, in->c_stride, &s->cy[t], &s->cx, 0, rstep, roff, s->acc_u, s->gu, NULL, 0);
         plane(s, in->v, in->c_stride, &s->cy[t], &s->cx, 0, rstep, roff, s->acc_u, s->gv, NULL, 0);

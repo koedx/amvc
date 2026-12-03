@@ -66,16 +66,7 @@ class NativeScaler(val plan: ScalePlan, private val useNeon: Boolean = true) : A
     private fun open(chroma: Int) {
         if (handle != 0L && chroma == layout) return
         close()
-        val s = plan.source
-        val p = plan.placement
-        val ints = intArrayOf(
-            s.width, s.height, s.bits, if (s.bits > 8) 2 else 1, s.shift, chroma, s.rotation,
-            p.destX, p.destY, p.destWidth, p.destHeight, plan.outWidth, plan.outHeight,
-            if (s.fullRange) 1 else 0, s.matrix.native, s.transfer.native,
-        )
-        val doubles = doubleArrayOf(plan.srcX, plan.srcY, plan.srcWidth, plan.srcHeight,
-            if (s.transfer == ColorTransfer.SDR) 0.0 else s.peakNits)
-        handle = AmvcNative.scalerOpen(ints, doubles, useNeon)
+        handle = AmvcNative.scalerOpen(nativeInts(plan, chroma), nativeDoubles(plan), useNeon)
         layout = chroma
     }
 
@@ -89,5 +80,23 @@ class NativeScaler(val plan: ScalePlan, private val useNeon: Boolean = true) : A
         const val PLANAR = 0
         const val NV12 = 1
         const val NV21 = 2
+
+        /** The plan as scale.h's configuration, integer part (layout entries for 4:2:0). */
+        fun nativeInts(plan: ScalePlan, chroma: Int = PLANAR): IntArray {
+            val s = plan.source
+            val p = plan.placement
+            return intArrayOf(
+                s.width, s.height, s.bits, if (s.bits > 8) 2 else 1, s.shift, chroma, s.rotation,
+                p.destX, p.destY, p.destWidth, p.destHeight, plan.outWidth, plan.outHeight,
+                if (s.fullRange) 1 else 0, s.matrix.native, s.transfer.native,
+            )
+        }
+
+        /** The plan as scale.h's configuration, fractional part. */
+        fun nativeDoubles(plan: ScalePlan): DoubleArray {
+            val s = plan.source
+            return doubleArrayOf(plan.srcX, plan.srcY, plan.srcWidth, plan.srcHeight,
+                if (s.transfer == ColorTransfer.SDR) 0.0 else s.peakNits)
+        }
     }
 }

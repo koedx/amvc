@@ -159,6 +159,7 @@ EOF
       --enable-decoder="$(join "${DECODERS[@]}")" \
       --enable-demuxer="$(join "${DEMUXERS[@]}")" \
       --enable-parser="$(join "${PARSERS[@]}")" \
+      --enable-bsf="$(join "${BSFS[@]}")" \
       --enable-protocol="$(join "${PROTOCOLS[@]}")"
 
     # Fail early if configure quietly dropped something amvc depends on.
@@ -166,7 +167,8 @@ EOF
     for want in HAVE_NEON HAVE_PTHREADS CONFIG_ZLIB CONFIG_SWRESAMPLE; do
       grep -q "^#define $want 1" config.h || fail "$abi: $want is not enabled"
     done
-    for want in CONFIG_LIBDAV1D_DECODER CONFIG_AMV_ENCODER CONFIG_ADPCM_IMA_AMV_ENCODER; do
+    for want in CONFIG_LIBDAV1D_DECODER CONFIG_AMV_ENCODER CONFIG_ADPCM_IMA_AMV_ENCODER \
+                CONFIG_H264_MP4TOANNEXB_BSF CONFIG_HEVC_MP4TOANNEXB_BSF; do
       grep -q "^#define $want 1" config_components.h || fail "$abi: $want is not enabled"
     done
     grep -q '^#define FFMPEG_LICENSE "LGPL' config.h || fail "$abi: license is not LGPL"

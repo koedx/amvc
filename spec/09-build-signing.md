@@ -5,7 +5,7 @@
 - `:app` — Android UI (Compose); depends on `:engine`.
 - `:engine` — Android library holding everything that converts: probing, geometry, GPU pipeline, native code. Pure logic is covered by JVM unit tests.
   - `engine/ffmpeg/` — the FFmpeg and dav1d build: `versions.env` (pinned versions, SHA-256s, NDK version), `components.sh` (enabled FFmpeg components), `build.sh` (static libraries per ABI into `engine/ffmpeg/out/`, ignored by git). It lives beside the module it feeds, not in `tools/`, because it shapes the APK and `android.yml` ignores `tools/`.
-  - `engine/src/main/cpp/` — `libamvc.so`: amvc's C code (JNI entry points, later the encoders' glue and the downscale), linked with the static FFmpeg and dav1d libraries by CMake through Gradle's `externalNativeBuild`. Only `Java_*` symbols are exported.
+  - `engine/src/main/cpp/` — `libamvc.so`: amvc's C code (JNI entry points, the encoders' glue, the downscale, the decode front ends), linked with the static FFmpeg and dav1d libraries by CMake through Gradle's `externalNativeBuild`. Only `Java_*` symbols are exported.
 - `tools/` — `calib/` (calibration clip generator), `testclips/` (input test clip generator), `bench/` (`baseline.fish`, `concurrency.fish` and `suite.fish` Termux benchmarks, `getclips.fish` test clip download).
 
 ## Toolchain
@@ -18,7 +18,7 @@
 - ABIs: `armeabi-v7a` and `arm64-v8a`. Each build makes two APKs from an ABI split: universal (both ABIs, so other devices run native 64-bit code) and armeabi-v7a only (for the tablet, which never loads the 64-bit library). Same version code and signature, so either installs over the other. x86 and x86_64 copies of AndroidX libraries are excluded.
 
 ## CI (GitHub Actions)
-- `android.yml`: installs the pinned NDK, restores or builds the static FFmpeg and dav1d libraries (cached by a hash of `engine/ffmpeg/`'s three inputs), checks the AMV encoders and makes the muxer's reference files (`04-engine.md`), then unit tests, lint, signed release APK, a unit test summary (tests and skips per class) and an APK size report in the job summary (both APKs against the current dev release, native libraries per ABI). The tablet cannot build on-device.
+- `android.yml`: installs the pinned NDK, restores or builds the static FFmpeg and dav1d libraries (cached by a hash of `engine/ffmpeg/`'s three inputs), checks the AMV encoders and makes the muxer's reference files, the native downscale, and the decode front ends against files made by the runner's own ffmpeg (`04-engine.md`), then unit tests, lint, signed release APK, a unit test summary (tests and skips per class) and an APK size report in the job summary (both APKs against the current dev release, native libraries per ABI). The tablet cannot build on-device.
   - Push to `main`: refreshes the rolling `dev` pre-release with `amvc-dev.apk` (universal) and `amvc-dev-armeabi-v7a.apk`.
   - Tag `v*`: publishes a normal release with both APKs (`amvc-VERSION-SHA.apk` and `amvc-VERSION-SHA-armeabi-v7a.apk`), which ObtainX can track (filter on `armeabi-v7a` for the tablet).
   - Pull requests build unsigned.

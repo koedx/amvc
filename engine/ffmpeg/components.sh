@@ -38,6 +38,12 @@ PARSERS=(
   aac aac_latm ac3 dca mlp mpegaudio vorbis opus flac
 )
 
+# MP4/Matroska H.264 and HEVC packets carry length-prefixed NAL units; MediaCodec wants
+# Annex B start codes (hardware decoding fed from FFmpeg's demuxer, spec/04-engine.md).
+BSFS=(
+  h264_mp4toannexb hevc_mp4toannexb
+)
+
 # file: paths (all files access); fd: file descriptors from content URIs; pipe: tests.
 PROTOCOLS=(
   file fd pipe

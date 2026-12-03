@@ -40,6 +40,39 @@ object AmvcNative {
     external fun scalerHasNeon(): Boolean
     /** Address of [b] minus address of [a]; both direct buffers. */
     external fun bufferDistance(a: ByteBuffer, b: ByteBuffer): Long
+
+    // Decode front ends (engine/src/main/cpp/decode.h). Use app.softfog.amvc.engine.media
+    // (SourceProbe, SoftwareVideoSource, HardwareVideoSource, AudioReader). Every reader opens
+    // its own file descriptor, which the native side duplicates; the caller may close its copy
+    // after the call. Failures throw IllegalStateException with FFmpeg's error text.
+    /** key=value lines describing the source (decode.h, amv_probe). */
+    external fun probe(fd: Int): String
+
+    /** mode: 0 packets for a hardware decoder, 1 software decoding with [threads] (0: one per core). */
+    external fun vrOpen(fd: Int, stream: Int, mode: Int, threads: Int): Long
+    external fun vrExtradata(handle: Long): ByteArray
+    /** 0 packet (out: size, pts µs, flags), 1 end, 2 buffer too small (out[0] = size needed). */
+    external fun vrNextPacket(handle: Long, dst: ByteBuffer, out: LongArray): Int
+    /** Fills [info] (16 values, VideoFrameInfo); false at the end. */
+    external fun vrNextFrame(handle: Long, info: LongArray): Boolean
+    external fun vrScale(
+        handle: Long, ints: IntArray, doubles: DoubleArray, neon: Boolean, field: Int,
+        outY: ByteBuffer, outU: ByteBuffer, outV: ByteBuffer, outStrides: IntArray,
+    )
+    external fun vrSeek(handle: Long, us: Long)
+    external fun vrErrors(handle: Long): Long
+    external fun vrThreads(handle: Long): Int
+    external fun vrClose(handle: Long)
+
+    /** Audio reader: 22050 Hz mono 16-bit, sample 0 at [originUs]. */
+    external fun arOpen(fd: Int, stream: Int, originUs: Long): Long
+    /** Up to [max] samples into [dst] (direct, native order); 0 at the end. */
+    external fun arRead(handle: Long, dst: ByteBuffer, max: Int): Int
+    external fun arSeek(handle: Long, us: Long)
+    /** 9 values; see AudioStats. */
+    external fun arStats(handle: Long, stats: LongArray)
+    external fun arDownmix(handle: Long): String
+    external fun arClose(handle: Long)
 }
 
 /** What libamvc.so was built from, as reported by the library itself. */

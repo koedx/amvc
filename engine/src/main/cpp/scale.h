@@ -1,4 +1,4 @@
-// Native downscale: one decoded YUV 4:2:0 picture to the AMV encoder's full-range picture,
+// Native downscale: one decoded Y'CbCr picture (4:2:0, 4:2:2, 4:4:4, 4:1:1, 4:4:0 or grey) to the AMV encoder's full-range picture,
 // in one pass (spec/03-geometry.md, spec/04-engine.md). No JNI here, so the same file builds
 // into the CI check tool; JNI entry points are in amvc_jni.c.
 //
@@ -17,13 +17,17 @@
 enum { AMV_CHROMA_PLANAR = 0, AMV_CHROMA_NV12 = 1, AMV_CHROMA_NV21 = 2 };
 enum { AMV_MATRIX_BT601 = 0, AMV_MATRIX_BT709 = 1, AMV_MATRIX_BT2020 = 2 };
 enum { AMV_TRANSFER_SDR = 0, AMV_TRANSFER_PQ = 1, AMV_TRANSFER_HLG = 2 };
+// Chroma subsampling of the source. Interleaved chroma (NV12, NV21) is 4:2:0 only; grey has
+// no chroma planes (the output chroma is neutral).
+enum { AMV_SUB_420 = 0, AMV_SUB_422 = 1, AMV_SUB_444 = 2, AMV_SUB_411 = 3, AMV_SUB_440 = 4, AMV_SUB_GRAY = 5 };
 
 typedef struct {
-    int width, height;        // stored luma size, even
+    int width, height;        // stored luma size (odd sizes allowed; chroma planes round up)
     int bits;                 // sample bits, 8 to 12
     int sample_bytes;         // 1 (8-bit only) or 2
     int shift;                // right shift of 2-byte samples (P010: 6)
     int chroma;               // AMV_CHROMA_*
+    int subsampling;          // AMV_SUB_* (0: 4:2:0)
     double src_x, src_y, src_w, src_h;   // source rectangle, stored luma pixels, frame lines
     int rotation;             // clockwise display rotation: 0, 90, 180, 270
     int dst_x, dst_y, dst_w, dst_h;      // destination in the upright output frame, all even
@@ -37,7 +41,8 @@ typedef struct {
 typedef struct {
     const uint8_t *y;         // first luma sample
     ptrdiff_t y_stride;       // bytes per luma row
-    const uint8_t *u, *v;     // planar: U and V; NV12/NV21: u = first byte of the interleaved plane, v unused
+    const uint8_t *u, *v;     // planar: U and V; NV12/NV21: u = first byte of the interleaved plane, v unused;
+                              // grey: both unused (may be NULL)
     ptrdiff_t c_stride;       // bytes per chroma row
 } AmvSourceFrame;
 
@@ -60,7 +65,7 @@ int amv_scale_has_neon(void);
 // ---- For the check tool -------------------------------------------------------------------
 
 // The grids after both passes (source orientation, 16-bit normalised: value << (16 - bits)):
-// luma rows x cols, chroma rows / 2 x cols / 2 each. Valid after amv_scale.
+// luma rows x cols, chroma rows / 2 x cols / 2 each (grey: neutral 32768). Valid after amv_scale.
 void amv_scaler_grids(const AmvScaler *s, const uint16_t **y, const uint16_t **u, const uint16_t **v,
                       int *rows, int *cols);
 

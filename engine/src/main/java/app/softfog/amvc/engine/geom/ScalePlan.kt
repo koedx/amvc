@@ -9,7 +9,8 @@ enum class ColorTransfer(val native: Int) { SDR(0), PQ(1), HLG(2) }
 /**
  * What the downscale needs to know about a decoded picture.
  *
- * [width] x [height] is the stored (coded, cropped) luma size; [sarNum]:[sarDen] the sample
+ * [width] x [height] is the stored (coded, cropped) luma size, odd sizes allowed (software
+ * decoders give them; chroma planes round up); [sarNum]:[sarDen] the sample
  * aspect ratio; [rotation] the clockwise display rotation (0, 90, 180, 270). Samples are
  * [bits] wide, stored in 1 byte (8 bits) or 2 bytes shifted right by [shift] (P010: 6).
  */
@@ -28,7 +29,7 @@ data class SourcePicture(
     val peakNits: Double = 1000.0,
 ) {
     init {
-        require(width >= 2 && height >= 2 && width % 2 == 0 && height % 2 == 0) { "picture ${width}x$height (4:2:0 needs even sides)" }
+        require(width >= 1 && height >= 1) { "picture ${width}x$height" }
         require(sarNum > 0 && sarDen > 0) { "sample aspect ratio $sarNum:$sarDen" }
         require(rotation in setOf(0, 90, 180, 270)) { "rotation $rotation" }
         require(bits in 8..12 && (bits == 8 || shift + bits <= 16) && shift >= 0) { "bits $bits shift $shift" }

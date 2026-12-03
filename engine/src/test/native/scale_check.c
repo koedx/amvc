@@ -17,10 +17,13 @@ static int cases = 0;
 // ---- Synthetic source -------------------------------------------------------------------
 
 typedef struct {
-    int w, h, bits, sample_bytes, shift, chroma;
-    uint8_t *y, *u, *v;            // planes (u is the interleaved plane for NV12/NV21)
+    int w, h, bits, sample_bytes, shift, chroma, sub;
+    int cw, ch, sx, sy;            // chroma plane size and subsampling shifts
+    uint8_t *y, *u, *v;            // planes (u is the interleaved plane for NV12/NV21; none for grey)
     ptrdiff_t y_stride, c_stride;
 } Source;
+
+static const int SHIFT_X[] = {1, 1, 0, 2, 0, 0}, SHIFT_Y[] = {1, 0, 0, 0, 1, 0};
 
 static uint32_t rng = 12345;
 static uint32_t next_rand(void) { rng ^= rng << 13; rng ^= rng >> 17; rng ^= rng << 5; return rng; }
@@ -49,18 +52,24 @@ static int get(const uint8_t *row, int i, int bytes, int shift, int bits) {
     return (((const uint16_t *)row)[i] >> shift) & ((1 << bits) - 1);
 }
 
-static Source make_source(int w, int h, int bits, int sample_bytes, int shift, int chroma) {
-    Source s = {w, h, bits, sample_bytes, shift, chroma, 0, 0, 0, 0, 0};
+static Source make_source_sub(int w, int h, int bits, int sample_bytes, int shift, int chroma, int sub) {
+    Source s;
+    memset(&s, 0, sizeof(s));
+    s.w = w; s.h = h; s.bits = bits; s.sample_bytes = sample_bytes; s.shift = shift; s.chroma = chroma; s.sub = sub;
+    s.sx = SHIFT_X[sub]; s.sy = SHIFT_Y[sub];
+    s.cw = (w + (1 << s.sx) - 1) >> s.sx;
+    s.ch = (h + (1 << s.sy) - 1) >> s.sy;
     s.y_stride = (ptrdiff_t)(w * sample_bytes + 64);
-    s.c_stride = (ptrdiff_t)((chroma == AMV_CHROMA_PLANAR ? w / 2 : w) * sample_bytes + 32);
+    s.c_stride = (ptrdiff_t)((chroma == AMV_CHROMA_PLANAR ? s.cw : 2 * s.cw) * sample_bytes + 32);
     s.y = calloc((size_t)h, (size_t)s.y_stride);
-    s.u = calloc((size_t)h / 2, (size_t)s.c_stride);
-    s.v = chroma == AMV_CHROMA_PLANAR ? calloc((size_t)h / 2, (size_t)s.c_stride) : NULL;
     for (int y = 0; y < h; y++)
         for (int x = 0; x < w; x++) put(s.y + y * s.y_stride, x, sample_bytes, shift, pattern(0, x, y, bits, w, h));
-    for (int y = 0; y < h / 2; y++)
-        for (int x = 0; x < w / 2; x++) {
-            int u = pattern(1, x, y, bits, w / 2, h / 2), v = pattern(2, x, y, bits, w / 2, h / 2);
+    if (sub == AMV_SUB_GRAY) return s;
+    s.u = calloc((size_t)s.ch, (size_t)s.c_stride);
+    s.v = chroma == AMV_CHROMA_PLANAR ? calloc((size_t)s.ch, (size_t)s.c_stride) : NULL;
+    for (int y = 0; y < s.ch; y++)
+        for (int x = 0; x < s.cw; x++) {
+            int u = pattern(1, x, y, bits, s.cw, s.ch), v = pattern(2, x, y, bits, s.cw, s.ch);
             if (chroma == AMV_CHROMA_PLANAR) {
                 put(s.u + y * s.c_stride, x, sample_bytes, shift, u);
                 put(s.v + y * s.c_stride, x, sample_bytes, shift, v);
@@ -73,11 +82,15 @@ static Source make_source(int w, int h, int bits, int sample_bytes, int shift, i
     return s;
 }
 
+static Source make_source(int w, int h, int bits, int sample_bytes, int shift, int chroma) {
+    return make_source_sub(w, h, bits, sample_bytes, shift, chroma, AMV_SUB_420);
+}
+
 static void fill_flat(Source *s, int yv, int uv, int vv) {
     for (int y = 0; y < s->h; y++)
         for (int x = 0; x < s->w; x++) put(s->y + y * s->y_stride, x, s->sample_bytes, s->shift, yv);
-    for (int y = 0; y < s->h / 2; y++)
-        for (int x = 0; x < s->w / 2; x++) {
+    for (int y = 0; y < s->ch; y++)
+        for (int x = 0; x < s->cw; x++) {
             if (s->chroma == AMV_CHROMA_PLANAR) {
                 put(s->u + y * s->c_stride, x, s->sample_bytes, s->shift, uv);
                 put(s->v + y * s->c_stride, x, s->sample_bytes, s->shift, vv);
@@ -160,6 +173,11 @@ static int out_equal(const Out *a, const Out *b, int w, int h) {
 
 static const char *chroma_name(int c) { return c == AMV_CHROMA_PLANAR ? "planar" : c == AMV_CHROMA_NV12 ? "NV12" : "NV21"; }
 
+static const char *sub_name(int s) {
+    static const char *n[] = {"4:2:0", "4:2:2", "4:4:4", "4:1:1", "4:4:0", "grey"};
+    return n[s];
+}
+
 // Scales src with cfg (scalar), compares the grids with the reference and the output with the
 // output of the reference grids; with NEON built, also NEON against scalar.
 static void run_case(const char *name, Source *src, AmvScaleConfig cfg, int field) {
@@ -177,9 +195,9 @@ static void run_case(const char *name, Source *src, AmvScaleConfig cfg, int fiel
     uint16_t *ry = malloc(sizeof(uint16_t) * rows * cols);
     uint16_t *ru = malloc(sizeof(uint16_t) * rows * cols / 4), *rv = malloc(sizeof(uint16_t) * rows * cols / 4);
     int rstep = field < 0 ? 1 : 2, roff = field < 0 ? 0 : field;
-    int lim_y = field < 0 ? src->h : src->h / 2;
-    int lim_cy = field < 0 ? src->h / 2 : (src->h / 2 - field + 1) / 2;
-    double fy = field < 0 ? 1 : 2;
+    int lim_y = field < 0 ? src->h : (src->h - field + 1) / 2;
+    int lim_cy = field < 0 ? src->ch : (src->ch - field + 1) / 2;
+    double fy = field < 0 ? 1 : 2, dx = 1 << src->sx, dy = 1 << src->sy;
     double worst = 0;
     for (int r = 0; r < rows; r++)
         for (int c = 0; c < cols; c++) {
@@ -192,8 +210,9 @@ static void run_case(const char *name, Source *src, AmvScaleConfig cfg, int fiel
     for (int p = 1; p < 3; p++)
         for (int r = 0; r < rows / 2; r++)
             for (int c = 0; c < cols / 2; c++) {
-                double v = ref_bin(src, p, cfg.src_x / 2, cfg.src_w / 2, cfg.src_y / 2 / fy, cfg.src_h / 2 / fy,
-                                   src->w / 2, lim_cy, cols / 2, rows / 2, c, r, rstep, roff);
+                double v = src->sub == AMV_SUB_GRAY ? 32768 :
+                    ref_bin(src, p, cfg.src_x / dx, cfg.src_w / dx, cfg.src_y / dy / fy, cfg.src_h / dy / fy,
+                            src->cw, lim_cy, cols / 2, rows / 2, c, r, rstep, roff);
                 const uint16_t *g = p == 1 ? gu : gv;
                 double d = fabs(v - g[r * (cols / 2) + c]);
                 if (d > worst) worst = d;
@@ -244,6 +263,7 @@ static AmvScaleConfig config_for(const Source *s, double sx, double sy, double s
     memset(&c, 0, sizeof(c));
     c.width = s->w; c.height = s->h; c.bits = s->bits; c.sample_bytes = s->sample_bytes; c.shift = s->shift;
     c.chroma = s->chroma;
+    c.subsampling = s->sub;
     c.src_x = sx; c.src_y = sy; c.src_w = sw; c.src_h = sh;
     c.rotation = rot;
     c.dst_x = dx; c.dst_y = dy; c.dst_w = dw; c.dst_h = dh;
@@ -392,30 +412,40 @@ static void border_check(void) {
 int main(void) {
     printf("scale_check · NEON %s\n", amv_scale_has_neon() ? "built" : "not built");
 
-    struct { const char *name; int w, h, bits, bytes, shift, chroma; } src[] = {
-        {"1080p 8-bit", 1920, 1080, 8, 1, 0, AMV_CHROMA_PLANAR},
-        {"1080p 8-bit", 1920, 1080, 8, 1, 0, AMV_CHROMA_NV12},
-        {"720p 8-bit", 1280, 720, 8, 1, 0, AMV_CHROMA_NV21},
-        {"720p P010", 1280, 720, 10, 2, 6, AMV_CHROMA_NV12},
-        {"360p 10-bit LSB", 640, 360, 10, 2, 0, AMV_CHROMA_PLANAR},
-        {"DVD 8-bit", 720, 480, 8, 1, 0, AMV_CHROMA_NV12},
-        {"tiny 8-bit (upscale)", 64, 48, 8, 1, 0, AMV_CHROMA_PLANAR},
-        {"odd chroma rows 8-bit", 160, 90, 8, 1, 0, AMV_CHROMA_NV12},
+    struct { const char *name; int w, h, bits, bytes, shift, chroma, sub; } src[] = {
+        {"1080p 8-bit", 1920, 1080, 8, 1, 0, AMV_CHROMA_PLANAR, AMV_SUB_420},
+        {"1080p 8-bit", 1920, 1080, 8, 1, 0, AMV_CHROMA_NV12, AMV_SUB_420},
+        {"720p 8-bit", 1280, 720, 8, 1, 0, AMV_CHROMA_NV21, AMV_SUB_420},
+        {"720p P010", 1280, 720, 10, 2, 6, AMV_CHROMA_NV12, AMV_SUB_420},
+        {"360p 10-bit LSB", 640, 360, 10, 2, 0, AMV_CHROMA_PLANAR, AMV_SUB_420},
+        {"DVD 8-bit", 720, 480, 8, 1, 0, AMV_CHROMA_NV12, AMV_SUB_420},
+        {"tiny 8-bit (upscale)", 64, 48, 8, 1, 0, AMV_CHROMA_PLANAR, AMV_SUB_420},
+        {"odd chroma rows 8-bit", 160, 90, 8, 1, 0, AMV_CHROMA_NV12, AMV_SUB_420},
+        // Software decoder layouts (D-054).
+        {"1080p 10-bit LSB", 1920, 1080, 10, 2, 0, AMV_CHROMA_PLANAR, AMV_SUB_422},
+        {"720p 8-bit", 1280, 720, 8, 1, 0, AMV_CHROMA_PLANAR, AMV_SUB_444},
+        {"DV 8-bit", 720, 480, 8, 1, 0, AMV_CHROMA_PLANAR, AMV_SUB_411},
+        {"480p 8-bit", 640, 480, 8, 1, 0, AMV_CHROMA_PLANAR, AMV_SUB_440},
+        {"360p 8-bit", 640, 360, 8, 1, 0, AMV_CHROMA_PLANAR, AMV_SUB_GRAY},
+        {"odd 719x405 8-bit", 719, 405, 8, 1, 0, AMV_CHROMA_PLANAR, AMV_SUB_420},
+        {"odd 853x481 12-bit LSB", 853, 481, 12, 2, 0, AMV_CHROMA_PLANAR, AMV_SUB_422},
+        {"odd 177x145 8-bit", 177, 145, 8, 1, 0, AMV_CHROMA_PLANAR, AMV_SUB_411},
     };
     char name[96];
     for (size_t i = 0; i < sizeof(src) / sizeof(src[0]); i++) {
-        Source s = make_source(src[i].w, src[i].h, src[i].bits, src[i].bytes, src[i].shift, src[i].chroma);
+        Source s = make_source_sub(src[i].w, src[i].h, src[i].bits, src[i].bytes, src[i].shift, src[i].chroma, src[i].sub);
         double w = s.w, h = s.h;
+        const char *layout = src[i].sub == AMV_SUB_420 ? chroma_name(src[i].chroma) : sub_name(src[i].sub);
         // 16:9-style fit with 10% side trim, at native size.
-        snprintf(name, sizeof name, "%s %s trim", src[i].name, chroma_name(src[i].chroma));
+        snprintf(name, sizeof name, "%s %s trim", src[i].name, layout);
         run_case(name, &s, config_for(&s, w * 0.1, 0, w * 0.8, h, 0, 32, 18, 128, 90), -1);
         // Whole picture, odd fractional crop, every rotation.
         for (int rot = 90; rot < 360; rot += 90) {
-            snprintf(name, sizeof name, "%s %s rot %d", src[i].name, chroma_name(src[i].chroma), rot);
+            snprintf(name, sizeof name, "%s %s rot %d", src[i].name, layout, rot);
             run_case(name, &s, config_for(&s, w * 0.031, h * 0.017, w * 0.93, h * 0.95, rot, 40, 4, 112, 120), -1);
         }
         for (int field = 0; field < 2; field++) {
-            snprintf(name, sizeof name, "%s %s field %d", src[i].name, chroma_name(src[i].chroma), field);
+            snprintf(name, sizeof name, "%s %s field %d", src[i].name, layout, field);
             run_case(name, &s, config_for(&s, 0, 0, w, h, 0, 32, 16, 128, 96), field);
         }
         free_source(&s);
