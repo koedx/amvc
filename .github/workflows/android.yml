@@ -132,8 +132,10 @@ jobs:
           out=app/build/outputs/apk/release
           ls -l "$out"
           mkdir -p dist
-          cp -v "$out/app-universal-release.apk" "dist/$base.apk"
-          cp -v "$out/app-armeabi-v7a-release.apk" "dist/$base-armeabi-v7a.apk"
+          # Unsigned builds (pull requests) are named *-release-unsigned.apk.
+          suffix=""; [ -n "$AMVC_KEYSTORE_PATH" ] || suffix="-unsigned"
+          cp -v "$out/app-universal-release$suffix.apk" "dist/$base.apk"
+          cp -v "$out/app-armeabi-v7a-release$suffix.apk" "dist/$base-armeabi-v7a.apk"
           apksigner=$(ls -d "$ANDROID_HOME"/build-tools/* | sort -V | tail -n1)/apksigner
           if [ -n "$AMVC_KEYSTORE_PATH" ]; then
             for f in "dist/$base.apk" "dist/$base-armeabi-v7a.apk"; do
