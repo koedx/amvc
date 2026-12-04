@@ -4,6 +4,7 @@ Principles and invariants only. Details live in `spec/`.
 
 - Spec workflow: small topic files in `spec/`, edited in place, each stating the current design only. Every decision gets one dated entry appended to `spec/decisions.md` (what, why, what it supersedes), never edited afterwards. Mark unverified claims UNVERIFIED where stated and list them in `spec/status.md`. No dated addenda.
 - Versioning: `APP_VERSION` (semantic) and `REVISION_DATE` (ISO date) are separate constants, shown together in the HUD.
+- Timestamps that are stored or written (database, files, logs, result file names, docs, spec) are UTC with a `Z` suffix. Times shown in the app's UI use the device's time zone and locale (global workflow rule, 2026-12-04).
 - The database never points past what is on disk: fsync output data before writing a checkpoint row.
 - Never overwrite an existing output by default. Never delete an original unless the job opted in and the output was verified.
 - Never rename or modify source files.

@@ -311,3 +311,9 @@ Supersedes: nothing (the single-run controls stay).
 What: Every push to `main` publishes a pre-release tagged `dev-<sha7>-run<N>` with the versioned APK names; CI keeps the newest 5 and deletes older ones with their tags, and deletes the old rolling `dev` release. apkdelta installs amvc with `apps/amvc.toml` (rule `run-number`, private repo). apkdelta itself is unchanged.
 Why: Confirmed by the user. Deltas never depended on the tag format (apkdelta seeds from the installed APK), but apkdelta's cache is per tag and assumes a tag never changes: a rolling tag would make each update look like a re-upload, overwrite the cached copy and lose offline reinstalls of earlier builds; its run-number rule orders builds by the `-runN` suffix. Pruning keeps the release list short. Note: under `run-number`, a `v*` release (no suffix) sorts below every dev build.
 Supersedes: the rolling `dev` pre-release with `amvc-dev.apk` and `amvc-dev-armeabi-v7a.apk`.
+
+## D-063 · 2026-12-04
+What: Times the UI shows use the device's time zone and locale. Stored and written timestamps (database, result files such as `bench-<plan>-<UTC time>.json`, logs, docs) stay UTC with a `Z` suffix.
+Why: User preference (2026-12-04), applied to all projects: UTC suits files and logs, but users expect app UX in local time. amvc shows no wall-clock times in its UI yet, so nothing in the code changes now.
+Supersedes: nothing (amvc had no written rule).
+
