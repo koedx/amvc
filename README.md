@@ -8,3 +8,6 @@ Converts video to the AMV format used by small Chinese-firmware MP3/MP4 players 
 - APK: a `dev-<sha>-run<N>` pre-release on every push to `main` (the newest 5 are kept): `amvc-VERSION-SHA.apk` (universal) or `amvc-VERSION-SHA-armeabi-v7a.apk` (32-bit ARM only, about 7 MB smaller). On the tablet: `apkdelta amvc`.
 - Calibration clips: the `calibration` pre-release.
 - Termux benchmarks: `fish tools/bench/baseline.fish [-t SECONDS] VIDEO` and `fish tools/bench/concurrency.fish [-t SECONDS] VIDEO`.
+
+## License
+MIT (`LICENSE`). The APK also contains FFmpeg (LGPL 2.1 or later) and dav1d (BSD 2-Clause); their texts and source locations are in `app/src/main/assets/licenses/`.

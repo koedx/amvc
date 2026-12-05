@@ -317,3 +317,8 @@ What: Times the UI shows use the device's time zone and locale. Stored and writt
 Why: User preference (2026-12-04), applied to all projects: UTC suits files and logs, but users expect app UX in local time. amvc shows no wall-clock times in its UI yet, so nothing in the code changes now.
 Supersedes: nothing (amvc had no written rule).
 
+
+## D-064 · 2026-12-05
+What: The repository `koedx/amvc` becomes public, and amvc's own code is MIT licensed. Every APK carries `assets/licenses/` (FFmpeg's LGPL 2.1 text and `LICENSE.md`, dav1d's BSD-2-Clause text, a `NOTICE.txt` with versions, source tarballs and relinking), and release notes name both libraries. apkdelta's `apps/amvc.toml` no longer needs a token.
+Why: Confirmed by the user (option A, then MIT). The planned in-app updater finds releases with an unauthenticated GitHub request, which cannot see a private repository. Public releases distribute the statically linked FFmpeg, so the LGPL's conditions apply now: its text and a notice ship with the binary, and recipients must be allowed to modify amvc and relink, which the MIT terms and the public source with its build scripts provide. A secrets scan of the full history (45 commits, trufflehog, 2026-12-05) found nothing.
+Supersedes: "the repository and its releases are private, so nothing is distributed now" and the license texts arriving with v0.4 in `09-build-signing.md`; the private repo in D-062.

@@ -194,8 +194,9 @@ jobs:
           GH_TOKEN: ${{ github.token }}
           KEEP_DEV: "5"
         run: |
+          source engine/ffmpeg/versions.env
           tag="dev-${GITHUB_SHA::7}-run${GITHUB_RUN_NUMBER}"
-          notes="Development build of ${GITHUB_SHA::7} (v${{ steps.apk.outputs.version }}), workflow run ${GITHUB_RUN_NUMBER}. Install or update with: apkdelta amvc"
+          notes="Development build of ${GITHUB_SHA::7} (v${{ steps.apk.outputs.version }}), workflow run ${GITHUB_RUN_NUMBER}. Install or update with: apkdelta amvc"$'\n\n'"amvc is MIT licensed. It contains FFmpeg ${FFMPEG_VERSION} (LGPL 2.1 or later) and dav1d ${DAV1D_VERSION} (BSD 2-Clause), linked statically; license texts and source locations are in the APK under assets/licenses/ and in this repository."
           files=("dist/${{ steps.apk.outputs.name }}" "dist/${{ steps.apk.outputs.name_v7a }}" dist/amvc-encode-check-armeabi-v7a.tar.xz)
           if gh release view "$tag" >/dev/null 2>&1; then
             # A re-run of the same workflow run: same tag, assets replaced.

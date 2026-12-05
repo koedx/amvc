@@ -19,7 +19,7 @@
 
 ## CI (GitHub Actions)
 - `android.yml`: installs the pinned NDK, restores or builds the static FFmpeg and dav1d libraries (cached by a hash of `engine/ffmpeg/`'s three inputs), checks the AMV encoders and makes the muxer's reference files, the native downscale, and the decode front ends against files made by the runner's own ffmpeg (`04-engine.md`), then unit tests, lint, signed release APK, a unit test summary (tests and skips per class) and an APK size report in the job summary (both APKs against the previous dev build, native libraries per ABI). The tablet cannot build on-device.
-  - Push to `main`: publishes a pre-release tagged `dev-<sha7>-run<N>` (N the workflow run number) with both APKs (`amvc-VERSION-SHA.apk`, `amvc-VERSION-SHA-armeabi-v7a.apk`) and the encoder check archive, then deletes all but the newest 5 `dev-*` pre-releases with their tags (D-062). A re-run of the same run replaces its assets. On the tablet `apkdelta amvc` installs the newest as a delta (`apps/amvc.toml` in koedx/apkdelta: asset `amvc-*-armeabi-v7a.apk`, rule `run-number`, private).
+  - Push to `main`: publishes a pre-release tagged `dev-<sha7>-run<N>` (N the workflow run number) with both APKs (`amvc-VERSION-SHA.apk`, `amvc-VERSION-SHA-armeabi-v7a.apk`) and the encoder check archive, then deletes all but the newest 5 `dev-*` pre-releases with their tags (D-062). A re-run of the same run replaces its assets. On the tablet `apkdelta amvc` installs the newest as a delta (`apps/amvc.toml` in koedx/apkdelta: asset `amvc-*-armeabi-v7a.apk`, rule `run-number`).
   - Tag `v*`: publishes a normal release with both APKs (`amvc-VERSION-SHA.apk` and `amvc-VERSION-SHA-armeabi-v7a.apk`), which ObtainX can track (filter on `armeabi-v7a` for the tablet).
   - Pull requests build unsigned.
 - `calibration.yml`: regenerates the calibration clips when `tools/calib/` changes and publishes them on the `calibration` pre-release.
@@ -43,7 +43,8 @@
 
 ## Licensing
 - FFmpeg is built under the LGPL 2.1 or later, with no GPL or nonfree parts (`build.sh` fails otherwise), and linked statically into `libamvc.so`. dav1d is BSD-2-Clause.
-- The LGPL's conditions apply once the APK is given to anyone else: include FFmpeg's license text, name the FFmpeg version and where its source is, and let the recipient relink against a modified FFmpeg (offering amvc's source covers this with static linking). The repository and its releases are private, so nothing is distributed now; the license texts and build information go into the Settings screen with v0.4.
+- amvc's own code is MIT licensed (`LICENSE`). The repository and its releases are public, so every published APK is distributed under the LGPL's conditions (D-064).
+- Each APK carries `assets/licenses/`: FFmpeg's LGPL 2.1 text and `LICENSE.md`, dav1d's BSD-2-Clause text, and `NOTICE.txt` naming both versions, their source tarballs and how to relink (amvc's MIT source with the build scripts; the MIT terms allow the modification and reverse engineering the LGPL requires). Each release's notes name both libraries too. The About screen will show these files.
 
 ## Versioning
 `APP_VERSION` (semantic) and `REVISION_DATE` (ISO date) are separate constants, shown together in the HUD.

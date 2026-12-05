@@ -1,0 +1,13 @@
+amvc is MIT licensed (LICENSE in https://github.com/koedx/amvc).
+
+It contains, linked statically into libamvc.so:
+- FFmpeg 9.1, under the GNU Lesser General Public License 2.1 or later
+  (ffmpeg-COPYING.LGPLv2.1.txt, ffmpeg-LICENSE.md). Built with no GPL or
+  nonfree parts. Source: https://ffmpeg.org/releases/ffmpeg-9.1.tar.xz
+  (SHA-256 pinned in engine/ffmpeg/versions.env).
+- dav1d 1.5.5, under the BSD 2-Clause license (dav1d-COPYING.txt). Source:
+  https://downloads.videolan.org/pub/videolan/dav1d/1.5.5/dav1d-1.5.5.tar.xz
+
+To relink against a modified FFmpeg: amvc's full source, including the build
+scripts in engine/ffmpeg/, is in the repository above; change the FFmpeg
+source and rebuild with build.sh.
