@@ -32,6 +32,16 @@ private val LightColors = lightColorScheme(
     surfaceVariant = Color(0xFFDFE2EB),
     onSurfaceVariant = Color(0xFF43474E),
     outline = Color(0xFF73777F),
+    outlineVariant = Color(0xFFC3C6CF),
+    // Surface tones from the same blue seed. Without them Material falls back to its baseline
+    // lavender greys, and cards (surfaceContainerHighest) don't match the rest of the scheme.
+    surfaceDim = Color(0xFFD9D9E0),
+    surfaceBright = Color(0xFFF9F9FF),
+    surfaceContainerLowest = Color(0xFFFFFFFF),
+    surfaceContainerLow = Color(0xFFF3F3FA),
+    surfaceContainer = Color(0xFFEDEDF4),
+    surfaceContainerHigh = Color(0xFFE7E8EE),
+    surfaceContainerHighest = Color(0xFFE2E2E9),
 )
 
 private val DarkColors = darkColorScheme(
@@ -54,6 +64,14 @@ private val DarkColors = darkColorScheme(
     surfaceVariant = Color(0xFF43474E),
     onSurfaceVariant = Color(0xFFC3C6CF),
     outline = Color(0xFF8D9199),
+    outlineVariant = Color(0xFF43474E),
+    surfaceDim = Color(0xFF111318),
+    surfaceBright = Color(0xFF37393E),
+    surfaceContainerLowest = Color(0xFF0C0E13),
+    surfaceContainerLow = Color(0xFF191C20),
+    surfaceContainer = Color(0xFF1D2024),
+    surfaceContainerHigh = Color(0xFF282A2F),
+    surfaceContainerHighest = Color(0xFF33353A),
 )
 
 @Composable
