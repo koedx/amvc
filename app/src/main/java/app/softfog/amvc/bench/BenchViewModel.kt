@@ -8,6 +8,7 @@ import android.provider.DocumentsContract
 import androidx.core.content.edit
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
+import app.softfog.amvc.AmvcWork
 import app.softfog.amvc.AppInfo
 import app.softfog.amvc.engine.bench.BenchConfig
 import app.softfog.amvc.engine.bench.BenchMode
@@ -25,10 +26,13 @@ import app.softfog.amvc.engine.media.SourceInfo
 import app.softfog.amvc.engine.media.SourceProbe
 import app.softfog.amvc.engine.media.VideoTrackInfo
 import app.softfog.amvc.engine.storage.StorageCheck
+import app.softfog.core.SoftFog
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
@@ -74,6 +78,8 @@ data class BenchUiState(
     val planJson: String? = null,
     val planResultsFile: String? = null,
     val planWriteError: String? = null,
+    /** An in-app update is being installed: no new runs (D-065). */
+    val updating: Boolean = false,
 ) {
     /** Anything running that the controls must not disturb. */
     val busy: Boolean get() = running || planRunning || storageChecking
@@ -81,7 +87,7 @@ data class BenchUiState(
     val clipsFolderLabel: String?
         get() = clipsFolder?.let { runCatching { DocumentsContract.getTreeDocumentId(it) }.getOrNull() ?: it.toString() }
 
-    val canRunPlan: Boolean get() = !busy && plan != null && clipsFolder != null
+    val canRunPlan: Boolean get() = !busy && !updating && plan != null && clipsFolder != null
 
     val video: ProbedStream? get() = source?.video
     val selectedDecoder: DecoderOption? get() = decoders.getOrNull(decoderIndex)
@@ -102,7 +108,7 @@ data class BenchUiState(
             else -> null
         }
 
-    val canRun: Boolean get() = !busy && !probing && blocker == null
+    val canRun: Boolean get() = !busy && !updating && !probing && blocker == null
 }
 
 class BenchViewModel(app: Application) : AndroidViewModel(app) {
@@ -117,6 +123,16 @@ class BenchViewModel(app: Application) : AndroidViewModel(app) {
         },
     ))
     val state: StateFlow<BenchUiState> = _state.asStateFlow()
+
+    init {
+        // The busy rule (D-065): the updater won't install during a run, and no run starts during an install.
+        viewModelScope.launch {
+            _state.map { it.running || it.planRunning }.distinctUntilChanged().collect { AmvcWork.benchRunning.value = it }
+        }
+        viewModelScope.launch {
+            SoftFog.updater.active.collect { active -> _state.update { it.copy(updating = active) } }
+        }
+    }
 
     // ---- Bench plans (D-061) ------------------------------------------------------------------
 

@@ -1,0 +1,3 @@
+[submodule "softfog"]
+	path = softfog
+	url = https://github.com/koedx/softfog.git

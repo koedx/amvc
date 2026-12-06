@@ -16,3 +16,4 @@ layout, delivery, confirming before large changes) is in koedx/dotfiles
 - Signing uses amvc's own keystore only. Never commit keys or passwords.
 - Local layout: `~/dev/amvc/` holds the clone in `repo/` and, beside it, `keys/` and `testclips/`; nothing outside git goes inside `repo/`. APKs live only in apkdelta's central cache.
 - When a change needs a new build on the tablet, give the snippet that installs it (`apkdelta amvc`).
+- The updater, About and licences come from softfog core (submodule `softfog/`); fix them in koedx/softfog, never by copying its code into amvc. Stable releases promote a tested dev build; bump `appVersion` right after a stable tag.

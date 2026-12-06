@@ -2,11 +2,12 @@ name: Android
 
 # Builds, tests and signs the APK. Every push to main publishes a pre-release tagged
 # dev-<sha7>-run<N> (apkdelta's run-number rule installs the newest as a delta; D-062) and
-# prunes all but the newest KEEP_DEV of them; tags named v* publish a normal release.
+# prunes all but the newest KEEP_DEV of them. Stable v* releases are made by release.yml, which
+# promotes the dev build of the tagged commit and only dispatches this workflow on the tag when
+# that build was already pruned (D-066).
 on:
   push:
     branches: [main]
-    tags: ["v*"]
     paths-ignore: ["spec/**", "**/*.md", "tools/**", ".github/workflows/calibration.yml"]
   pull_request:
   workflow_dispatch:
@@ -23,6 +24,32 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v5
+        with:
+          submodules: true
+
+      # softfog core is built with the app as a composite build: AGP, Kotlin and AboutLibraries
+      # must match its catalog (softfog D-004), and a stable version must not be built again as dev.
+      - name: Check softfog versions and the app version
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          v() { sed -nE "s/^$1 = \"([^\"]+)\"/\1/p" "$2"; }
+          bad=0
+          for key in agp kotlin aboutLibraries; do
+            ours=$(v "$key" gradle/libs.versions.toml); theirs=$(v "$key" softfog/gradle/libs.versions.toml)
+            echo "$key: amvc $ours, softfog $theirs"
+            if [ "$ours" != "$theirs" ]; then
+              echo "::error::$key differs: amvc $ours, softfog $theirs. Use softfog's version (its catalog is the reference)."
+              bad=1
+            fi
+          done
+          version=$(sed -nE 's/^val appVersion = "([^"]+)"/\1/p' app/build.gradle.kts)
+          if [ "$GITHUB_EVENT_NAME" = push ] && [ "$GITHUB_REF" = refs/heads/main ] \
+             && gh release view "v$version" --repo "$GITHUB_REPOSITORY" >/dev/null 2>&1; then
+            echo "::error::v$version is already a stable release: bump appVersion in app/build.gradle.kts first (apkdelta docs/design.md, Release conventions)."
+            bad=1
+          fi
+          exit $bad
 
       - uses: actions/setup-java@v5
         with:
@@ -218,11 +245,19 @@ jobs:
             gh release delete dev --yes --cleanup-tag
           fi
 
+      # Only when release.yml found no dev build of the tagged commit to promote (D-066).
       - name: Publish tagged release
         if: startsWith(github.ref, 'refs/tags/v') && env.AMVC_KEYSTORE_PATH != ''
         env:
           GH_TOKEN: ${{ github.token }}
-        run: gh release create "${GITHUB_REF_NAME}" "dist/${{ steps.apk.outputs.name }}" "dist/${{ steps.apk.outputs.name_v7a }}" --generate-notes
+        run: |
+          source engine/ffmpeg/versions.env
+          if [ "v${{ steps.apk.outputs.version }}" != "$GITHUB_REF_NAME" ]; then
+            echo "::error::Tag $GITHUB_REF_NAME doesn't match appVersion ${{ steps.apk.outputs.version }}"; exit 1
+          fi
+          notes="amvc ${{ steps.apk.outputs.version }}, built from the tag (workflow run ${GITHUB_RUN_NUMBER}; no dev build of ${GITHUB_SHA::7} was left to promote)."$'\n\n'"amvc is MIT licensed. It contains FFmpeg ${FFMPEG_VERSION} (LGPL 2.1 or later) and dav1d ${DAV1D_VERSION} (BSD 2-Clause), linked statically; license texts and source locations are in the APK under assets/licenses/ and in this repository."
+          gh release create "${GITHUB_REF_NAME}" "dist/${{ steps.apk.outputs.name }}" "dist/${{ steps.apk.outputs.name_v7a }}" \
+            --verify-tag --latest --title "amvc ${{ steps.apk.outputs.version }}" --notes "$notes"
 
       - name: Remove signing key
         if: always()

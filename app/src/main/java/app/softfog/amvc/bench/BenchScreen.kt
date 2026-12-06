@@ -32,6 +32,8 @@ import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.HorizontalDivider
+import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
@@ -61,11 +63,13 @@ import app.softfog.amvc.engine.bench.BenchMode
 import app.softfog.amvc.engine.bench.BenchResult
 import app.softfog.amvc.engine.geom.OutputProfile
 import app.softfog.amvc.engine.jni.NativeBuildInfo
+import app.softfog.core.update.ui.UpdateBanner
+import app.softfog.core.util.SoftFogIcons
 import org.json.JSONObject
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-fun BenchScreen(vm: BenchViewModel = viewModel()) {
+fun BenchScreen(onAbout: () -> Unit, vm: BenchViewModel = viewModel()) {
     val state by vm.state.collectAsStateWithLifecycle()
     val context = LocalContext.current
     // Both pickers open where they were last used (D-059); the system picker treats it as a hint.
@@ -108,6 +112,7 @@ fun BenchScreen(vm: BenchViewModel = viewModel()) {
                         )
                     }
                 },
+                actions = { OverflowMenu(onAbout) },
             )
         },
     ) { padding ->
@@ -116,6 +121,7 @@ fun BenchScreen(vm: BenchViewModel = viewModel()) {
                 Modifier.widthIn(max = 720.dp).fillMaxWidth().verticalScroll(rememberScrollState()).padding(16.dp),
                 verticalArrangement = Arrangement.spacedBy(16.dp),
             ) {
+                UpdateBanner(onOpen = onAbout)
                 PlanCard(
                     state, vm,
                     onImport = { planImporter.launch(arrayOf("application/json", "text/*", "application/octet-stream")) },
@@ -344,6 +350,18 @@ private fun <T> Dropdown(options: List<T>, selected: T, label: (T) -> String, on
     }
 }
 
+/** ⋮ in the top bar. amvc has no Settings yet, so About is reached from here (D-065). */
+@Composable
+private fun OverflowMenu(onAbout: () -> Unit) {
+    var open by remember { mutableStateOf(false) }
+    Box {
+        IconButton(onClick = { open = true }) { Icon(SoftFogIcons.More, contentDescription = "More options") }
+        DropdownMenu(expanded = open, onDismissRequest = { open = false }) {
+            DropdownMenuItem(text = { Text("About") }, onClick = { open = false; onAbout() })
+        }
+    }
+}
+
 @Composable
 private fun Hint(text: String) =
     Text(text, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
@@ -365,7 +383,8 @@ private fun RunCard(state: BenchUiState, onRun: () -> Unit, onStop: () -> Unit) 
                 OutlinedButton(onClick = onStop) { Text("Stop") }
             } else {
                 Button(onClick = onRun, enabled = state.canRun) { Text("Run benchmark") }
-                if (state.source != null) state.blocker?.let { Hint(it) }
+                if (state.updating) Hint("An update is being installed; runs wait until it finishes.")
+                else if (state.source != null) state.blocker?.let { Hint(it) }
                 Hint("For valid timings: other apps closed, screen on, tablet cool.")
             }
         }

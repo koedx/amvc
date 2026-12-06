@@ -8,6 +8,7 @@ composeBom = "2026.09.00"
 coroutines = "1.11.0"
 junit = "4.13.2"
 orgJson = "20260814"
+aboutLibraries = "15.3.0"
 
 [libraries]
 androidx-core-ktx = { group = "androidx.core", name = "core-ktx", version.ref = "coreKtx" }
@@ -24,8 +25,12 @@ kotlinx-coroutines-android = { group = "org.jetbrains.kotlinx", name = "kotlinx-
 junit = { group = "junit", name = "junit", version.ref = "junit" }
 # Android ships org.json; unit tests on the JVM need the real classes instead of android.jar's stubs.
 org-json = { group = "org.json", name = "json", version.ref = "orgJson" }
+# softfog core from the composite build at softfog/ (no version: the submodule commit pins it).
+softfog-core = { module = "app.softfog:core" }
 
 [plugins]
 android-application = { id = "com.android.application", version.ref = "agp" }
 android-library = { id = "com.android.library", version.ref = "agp" }
 kotlin-compose = { id = "org.jetbrains.kotlin.plugin.compose", version.ref = "kotlin" }
+# Collects the Maven libraries for the licences screen (softfog core); same version as softfog's catalog.
+aboutlibraries-android = { id = "com.mikepenz.aboutlibraries.plugin.android", version.ref = "aboutLibraries" }

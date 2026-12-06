@@ -6,10 +6,13 @@
 - `:engine` — Android library holding everything that converts: probing, geometry, GPU pipeline, native code. Pure logic is covered by JVM unit tests.
   - `engine/ffmpeg/` — the FFmpeg and dav1d build: `versions.env` (pinned versions, SHA-256s, NDK version), `components.sh` (enabled FFmpeg components), `build.sh` (static libraries per ABI into `engine/ffmpeg/out/`, ignored by git). It lives beside the module it feeds, not in `tools/`, because it shapes the APK and `android.yml` ignores `tools/`.
   - `engine/src/main/cpp/` — `libamvc.so`: amvc's C code (JNI entry points, the encoders' glue, the downscale, the decode front ends), linked with the static FFmpeg and dav1d libraries by CMake through Gradle's `externalNativeBuild`. Only `Java_*` symbols are exported.
+- `softfog/` — git submodule of koedx/softfog (public, MIT): softfog core (`app.softfog:core`), the in-app updater, About and licences screens shared by SoftFog apps (D-065). Included as a composite build (`includeBuild("softfog")` in `settings.gradle.kts`); the commit amvc records pins the version. A fresh clone, and a pull that moves the pointer, needs `git submodule update --init`.
 - `tools/` — `calib/` (calibration clip generator), `testclips/` (input test clip generator), `bench/` (`baseline.fish`, `concurrency.fish` and `suite.fish` Termux benchmarks, `getclips.fish` test clip download).
 
 ## Toolchain
 - Kotlin, Jetpack Compose, Room, WorkManager.
+- softfog core (submodule) with AboutLibraries' Android plugin (`com.mikepenz.aboutlibraries.plugin.android`), which collects the Maven libraries for the licences screen; `res/raw/keep.xml` keeps its list through resource shrinking. AGP, Kotlin and AboutLibraries versions equal softfog's catalog (softfog D-004).
+- `BuildConfig`: `APP_VERSION`, `REVISION_DATE`, `BUILD_RUN` (`GITHUB_RUN_NUMBER`, 0 locally), `COMMIT` (`GITHUB_SHA`, empty locally), `FFMPEG_VERSION` and `DAV1D_VERSION` (from `versions.env`).
 - Android Gradle Plugin 9.5 with built-in Kotlin, Kotlin 2.4, Gradle 9.8, compileSdk and targetSdk 37, Java 17.
 - Release builds are shrunk with R8.
 - Native code built with the NDK (version pinned in `engine/ffmpeg/versions.env`, read by Gradle too) and called through JNI. The AMV muxer is Kotlin (D-045).
@@ -18,9 +21,9 @@
 - ABIs: `armeabi-v7a` and `arm64-v8a`. Each build makes two APKs from an ABI split: universal (both ABIs, so other devices run native 64-bit code) and armeabi-v7a only (for the tablet, which never loads the 64-bit library). Same version code and signature, so either installs over the other. x86 and x86_64 copies of AndroidX libraries are excluded.
 
 ## CI (GitHub Actions)
-- `android.yml`: installs the pinned NDK, restores or builds the static FFmpeg and dav1d libraries (cached by a hash of `engine/ffmpeg/`'s three inputs), checks the AMV encoders and makes the muxer's reference files, the native downscale, and the decode front ends against files made by the runner's own ffmpeg (`04-engine.md`), then unit tests, lint, signed release APK, a unit test summary (tests and skips per class) and an APK size report in the job summary (both APKs against the previous dev build, native libraries per ABI). The tablet cannot build on-device.
+- `android.yml`: checks out the softfog submodule, checks that AGP, Kotlin and AboutLibraries match softfog's catalog and (on pushes to `main`) that `v<appVersion>` is not already a stable release, installs the pinned NDK, restores or builds the static FFmpeg and dav1d libraries (cached by a hash of `engine/ffmpeg/`'s three inputs), checks the AMV encoders and makes the muxer's reference files, the native downscale, and the decode front ends against files made by the runner's own ffmpeg (`04-engine.md`), then unit tests, lint, signed release APK, a unit test summary (tests and skips per class) and an APK size report in the job summary (both APKs against the previous dev build, native libraries per ABI). The tablet cannot build on-device.
   - Push to `main`: publishes a pre-release tagged `dev-<sha7>-run<N>` (N the workflow run number) with both APKs (`amvc-VERSION-SHA.apk`, `amvc-VERSION-SHA-armeabi-v7a.apk`) and the encoder check archive, then deletes all but the newest 5 `dev-*` pre-releases with their tags (D-062). A re-run of the same run replaces its assets. On the tablet `apkdelta amvc` installs the newest as a delta (`apps/amvc.toml` in koedx/apkdelta: asset `amvc-*-armeabi-v7a.apk`, rule `run-number`).
-  - Tag `v*`: publishes a normal release with both APKs (`amvc-VERSION-SHA.apk` and `amvc-VERSION-SHA-armeabi-v7a.apk`), which ObtainX can track (filter on `armeabi-v7a` for the tablet).
+  - Stable releases (D-066; koedx/apkdelta `docs/design.md`, Release conventions): pushing a tag `vX.Y.Z` runs `release.yml`, which checks the tag against `appVersion` at that commit and promotes the commit's `dev-*` pre-release: its two APKs are copied unchanged into a normal release (marked latest), which the in-app updater's Stable channel and ObtainX track (filter on `armeabi-v7a` for the tablet). If that pre-release was already pruned, `release.yml` dispatches `android.yml` on the tag, which builds and publishes it. The first commit after a stable tag bumps `appVersion`.
   - Pull requests build unsigned.
 - `calibration.yml`: regenerates the calibration clips when `tools/calib/` changes and publishes them on the `calibration` pre-release.
 - `testclips.yml`: regenerates the input test clips when `tools/testclips/` changes and publishes them on the `testclips` pre-release (`12-test-media.md`). The source video is cached between runs.
@@ -39,12 +42,12 @@
 ## Permissions
 - All files access (`MANAGE_EXTERNAL_STORAGE`), for scanning whole folders and mirroring trees. The app is sideloaded, so Play Store policy does not apply.
 - Foreground service for long conversions, notifications.
-- No network permission is needed.
+- From softfog core's manifest (in-app updater, D-065): `INTERNET` (release checks and the update download only), `REQUEST_INSTALL_PACKAGES` (Android asks the user once), `POST_NOTIFICATIONS` (update progress and "updated"; asked at the first install on Android 13+).
 
 ## Licensing
 - FFmpeg is built under the LGPL 2.1 or later, with no GPL or nonfree parts (`build.sh` fails otherwise), and linked statically into `libamvc.so`. dav1d is BSD-2-Clause.
 - amvc's own code is MIT licensed (`LICENSE`). The repository and its releases are public, so every published APK is distributed under the LGPL's conditions (D-064).
-- Each APK carries `assets/licenses/`: FFmpeg's LGPL 2.1 text and `LICENSE.md`, dav1d's BSD-2-Clause text, and `NOTICE.txt` naming both versions, their source tarballs and how to relink (amvc's MIT source with the build scripts; the MIT terms allow the modification and reverse engineering the LGPL requires). Each release's notes name both libraries too. The About screen will show these files.
+- Each APK carries `assets/licenses/`: FFmpeg's LGPL 2.1 text and `LICENSE.md`, dav1d's BSD-2-Clause text, and `NOTICE.txt` naming both versions, their source tarballs and how to relink (amvc's MIT source with the build scripts; the MIT terms allow the modification and reverse engineering the LGPL requires). Each release's notes name both libraries too. The licences screen (About → Open-source licences) shows these files and amvc's own `LICENSE`, which the build copies into the APK's assets as `licenses/amvc-LICENSE.txt`.
 
 ## Versioning
 `APP_VERSION` (semantic) and `REVISION_DATE` (ISO date) are separate constants, shown together in the HUD.

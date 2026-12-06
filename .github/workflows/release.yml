@@ -1,0 +1,57 @@
+name: Release
+
+# A v* tag makes a stable release (D-066, apkdelta docs/design.md "Release conventions"): the dev
+# pre-release of the tagged commit is promoted, its APKs copied unchanged, so the stable APK is the
+# exact file that was tested. If that pre-release was already pruned, android.yml is dispatched on
+# the tag and builds it instead.
+on:
+  push:
+    tags: ["v*"]
+
+permissions:
+  contents: write
+  actions: write
+
+jobs:
+  promote:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v5
+
+      - name: Check the tag against appVersion
+        id: version
+        run: |
+          version=$(sed -nE 's/^val appVersion = "([^"]+)"/\1/p' app/build.gradle.kts)
+          if [ "v$version" != "$GITHUB_REF_NAME" ]; then
+            echo "::error::Tag $GITHUB_REF_NAME doesn't match appVersion $version at ${GITHUB_SHA::7}."
+            exit 1
+          fi
+          echo "version=$version" >> "$GITHUB_OUTPUT"
+
+      - name: Promote the dev build of this commit
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          sha7=${GITHUB_SHA::7}
+          version=${{ steps.version.outputs.version }}
+          dev=$(gh api "repos/${GITHUB_REPOSITORY}/releases?per_page=100" \
+            --jq "[.[] | select(.tag_name | test(\"^dev-${sha7}-run[0-9]+\$\"))] | first | .tag_name // empty")
+          if [ -z "$dev" ]; then
+            echo "No dev build of $sha7 is left to promote; building the tag with android.yml instead."
+            gh workflow run android.yml --repo "$GITHUB_REPOSITORY" --ref "$GITHUB_REF_NAME"
+            echo "### No dev build of $sha7 to promote; android.yml dispatched on $GITHUB_REF_NAME" >> "$GITHUB_STEP_SUMMARY"
+            exit 0
+          fi
+          mkdir -pv dist
+          gh release download "$dev" --repo "$GITHUB_REPOSITORY" --pattern "amvc-${version}-${sha7}*.apk" --dir dist
+          ls -l dist
+          n=$(ls dist/*.apk | wc -l)
+          if [ "$n" -ne 2 ]; then echo "::error::Expected 2 APKs in $dev, found $n"; exit 1; fi
+          source engine/ffmpeg/versions.env
+          notes="amvc ${version}: the development build ${dev}, promoted unchanged."$'\n\n'"amvc is MIT licensed. It contains FFmpeg ${FFMPEG_VERSION} (LGPL 2.1 or later) and dav1d ${DAV1D_VERSION} (BSD 2-Clause), linked statically; license texts and source locations are in the APK under assets/licenses/ and in this repository."
+          gh release create "$GITHUB_REF_NAME" dist/*.apk --repo "$GITHUB_REPOSITORY" --verify-tag --latest --title "amvc ${version}" --notes "$notes"
+          {
+            echo "### Promoted $dev to $GITHUB_REF_NAME"
+            echo
+            sha256sum dist/*.apk | sed 's/^/    /'
+          } >> "$GITHUB_STEP_SUMMARY"
