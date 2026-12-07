@@ -1,6 +1,6 @@
 # amvc — spec index
 
-Spec version: 0.9.15 · Revision date: 2026-12-06
+Spec version: 0.9.16 · Revision date: 2026-12-07
 
 Note: the app tracks `APP_VERSION` (semantic) and `REVISION_DATE` (ISO date) as two separate constants and shows both together in the HUD. The line above is the spec's own version, not the app's.
 
@@ -33,7 +33,8 @@ Each topic file states the **current design only** and is edited in place. Histo
   5. Decode front ends: FFmpeg probes and demuxes everything; hardware video through MediaCodec, fed from that demuxer; software video decoded natively; audio always through FFmpeg (downmix, resample, limiter) (`04-engine.md`, Decode front ends).
   6. Job: frame-rate conversion, interleave, 5 s checkpoints (fsync before the row), Room resume, foreground service with Pause and Cancel, single-file preflight (storage, audio track, damage policy), minimal screen (file, output folder, Start, Pause, Resume, progress) beside the bench tab.
   Between 5 and 6: bench plans (D-061), one tap runs the tablet checks over the clips folder and writes a results file (`07-ui.md`, Bench plans).
-  Also between 5 and 6, v0.0.9: in-app updater and About from softfog core (D-065, D-066); built, tablet test pending.
+  Also between 5 and 6, v0.0.9: in-app updater and About from softfog core (D-065, D-066); verified on the tablet 2026-12-07.
+  v0.0.10: changelog and release notes (D-067, softfog core 0.2.0); built, tablet check pending.
   Then the tablet verification: convert the clip set and play it on the player. Decoder choice in v0.1 is a rule (`04-engine.md`, Decoder rule) with a per-file override; timed auto-tune comes with v0.2. Not in v0.1: batch, naming, queue, Analyze, GPU path, several files at once.
 - v0.2: batch, naming templates, job queue, timed pipeline auto-tune, concurrency
 - v0.3: Analyze panel and estimates

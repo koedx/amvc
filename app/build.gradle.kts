@@ -15,8 +15,8 @@ plugins {
 
 // Version constants. APP_VERSION is semantic; REVISION_DATE is the ISO date of the
 // revision. They are separate on purpose and are shown together in the HUD.
-val appVersion = "0.0.9"
-val revisionDate = "2026-12-06"
+val appVersion = "0.0.10"
+val revisionDate = "2026-12-07"
 
 // versionCode derived from APP_VERSION: major * 10000 + minor * 100 + patch.
 val appVersionCode = appVersion.split(".").map(String::toInt).let { (ma, mi, pa) -> ma * 10000 + mi * 100 + pa }
@@ -113,24 +113,28 @@ android {
     }
 }
 
-// amvc's own LICENSE goes into the APK beside the native libraries' texts, for the About screen.
-abstract class LicenseAsset : DefaultTask() {
+// Files from the repository root bundled into the APK's assets: amvc's licence for the licences
+// screen, and CHANGELOG.md for About's What's new and full changelog (softfog spec 04-changelog.md).
+abstract class DocAssets : DefaultTask() {
     @get:InputFile @get:PathSensitive(PathSensitivity.NONE) abstract val license: RegularFileProperty
+    @get:InputFile @get:PathSensitive(PathSensitivity.NONE) abstract val changelog: RegularFileProperty
     @get:OutputDirectory abstract val outputDir: DirectoryProperty
 
     @TaskAction fun copy() {
-        val dir = outputDir.get().asFile.resolve("licenses").apply { mkdirs() }
-        license.get().asFile.copyTo(dir.resolve("amvc-LICENSE.txt"), overwrite = true)
+        val out = outputDir.get().asFile
+        license.get().asFile.copyTo(out.resolve("licenses/amvc-LICENSE.txt").apply { parentFile.mkdirs() }, overwrite = true)
+        changelog.get().asFile.copyTo(out.resolve("changelog/CHANGELOG.md").apply { parentFile.mkdirs() }, overwrite = true)
     }
 }
 
-val licenseAsset = tasks.register<LicenseAsset>("licenseAsset") {
+val docAssets = tasks.register<DocAssets>("docAssets") {
     license.set(rootProject.layout.projectDirectory.file("LICENSE"))
+    changelog.set(rootProject.layout.projectDirectory.file("CHANGELOG.md"))
 }
 
 androidComponents {
     onVariants { variant ->
-        variant.sources.assets?.addGeneratedSourceDirectory(licenseAsset, LicenseAsset::outputDir)
+        variant.sources.assets?.addGeneratedSourceDirectory(docAssets, DocAssets::outputDir)
     }
 }
 

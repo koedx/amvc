@@ -17,6 +17,8 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v5
+        with:
+          submodules: true
 
       - name: Check the tag against appVersion
         id: version
@@ -27,6 +29,8 @@ jobs:
             exit 1
           fi
           echo "version=$version" >> "$GITHUB_OUTPUT"
+          # A stable release needs its CHANGELOG.md section with highlights (softfog spec 04-changelog.md).
+          python3 softfog/tools/release_notes.py check --changelog CHANGELOG.md --version "$version"
 
       - name: Promote the dev build of this commit
         env:
@@ -48,7 +52,8 @@ jobs:
           n=$(ls dist/*.apk | wc -l)
           if [ "$n" -ne 2 ]; then echo "::error::Expected 2 APKs in $dev, found $n"; exit 1; fi
           source engine/ffmpeg/versions.env
-          notes="amvc ${version}: the development build ${dev}, promoted unchanged."$'\n\n'"amvc is MIT licensed. It contains FFmpeg ${FFMPEG_VERSION} (LGPL 2.1 or later) and dav1d ${DAV1D_VERSION} (BSD 2-Clause), linked statically; license texts and source locations are in the APK under assets/licenses/ and in this repository."
+          notes=$(python3 softfog/tools/release_notes.py stable --changelog CHANGELOG.md --version "$version")
+          notes+=$'\n'"amvc ${version}: the development build ${dev}, promoted unchanged."$'\n\n'"amvc is MIT licensed. It contains FFmpeg ${FFMPEG_VERSION} (LGPL 2.1 or later) and dav1d ${DAV1D_VERSION} (BSD 2-Clause), linked statically; license texts and source locations are in the APK under assets/licenses/ and in this repository."
           gh release create "$GITHUB_REF_NAME" dist/*.apk --repo "$GITHUB_REPOSITORY" --verify-tag --latest --title "amvc ${version}" --notes "$notes"
           {
             echo "### Promoted $dev to $GITHUB_REF_NAME"

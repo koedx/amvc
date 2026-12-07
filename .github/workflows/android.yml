@@ -8,7 +8,14 @@ name: Android
 on:
   push:
     branches: [main]
-    paths-ignore: ["spec/**", "**/*.md", "tools/**", ".github/workflows/calibration.yml"]
+    # Later patterns win: CHANGELOG.md is bundled into the APK, so it builds; other docs don't.
+    paths:
+      - "**"
+      - "!spec/**"
+      - "!**/*.md"
+      - "CHANGELOG.md"
+      - "!tools/**"
+      - "!.github/workflows/calibration.yml"
   pull_request:
   workflow_dispatch:
 
@@ -223,11 +230,25 @@ jobs:
         run: |
           source engine/ffmpeg/versions.env
           tag="dev-${GITHUB_SHA::7}-run${GITHUB_RUN_NUMBER}"
-          notes="Development build of ${GITHUB_SHA::7} (v${{ steps.apk.outputs.version }}), workflow run ${GITHUB_RUN_NUMBER}. Install or update with: apkdelta amvc"$'\n\n'"amvc is MIT licensed. It contains FFmpeg ${FFMPEG_VERSION} (LGPL 2.1 or later) and dav1d ${DAV1D_VERSION} (BSD 2-Clause), linked statically; license texts and source locations are in the APK under assets/licenses/ and in this repository."
+          # Release notes (softfog spec 04-changelog.md): Unreleased highlights from CHANGELOG.md,
+          # then the commits since the previous dev build, newest first; then the page's footer.
+          prev=$(gh api "repos/${GITHUB_REPOSITORY}/releases?per_page=30" \
+            --jq '[.[] | select(.tag_name | test("^dev-[0-9a-f]+-run[0-9]+$")) | select(.tag_name != "'"$tag"'")] | sort_by(.tag_name | capture("-run(?<n>[0-9]+)$").n | tonumber) | last | .tag_name // empty' 2>/dev/null || true)
+          prev_sha=$(sed -nE 's/^dev-([0-9a-f]+)-run[0-9]+$/\1/p' <<< "$prev")
+          commits=""
+          if [ -n "$prev_sha" ]; then
+            commits=$(gh api "repos/${GITHUB_REPOSITORY}/compare/${prev_sha}...${GITHUB_SHA}" \
+              --jq '.commits[] | "\(.sha) \(.commit.message | split("\n")[0])"' 2>/dev/null | tac || true)
+          fi
+          echo "Notes: commits since ${prev:-no earlier dev build}"
+          notes=$(python3 softfog/tools/release_notes.py dev --changelog CHANGELOG.md --version "${{ steps.apk.outputs.version }}" <<< "$commits")
+          notes+=$'\n'"Development build of ${GITHUB_SHA::7} (v${{ steps.apk.outputs.version }}), workflow run ${GITHUB_RUN_NUMBER}. Install or update with: apkdelta amvc"$'\n\n'"amvc is MIT licensed. It contains FFmpeg ${FFMPEG_VERSION} (LGPL 2.1 or later) and dav1d ${DAV1D_VERSION} (BSD 2-Clause), linked statically; license texts and source locations are in the APK under assets/licenses/ and in this repository."
+          printf '%s\n' "$notes"
           files=("dist/${{ steps.apk.outputs.name }}" "dist/${{ steps.apk.outputs.name_v7a }}" dist/amvc-encode-check-armeabi-v7a.tar.xz)
           if gh release view "$tag" >/dev/null 2>&1; then
-            # A re-run of the same workflow run: same tag, assets replaced.
+            # A re-run of the same workflow run: same tag, assets and notes replaced.
             gh release upload "$tag" "${files[@]}" --clobber
+            gh release edit "$tag" --notes "$notes"
           else
             gh release create "$tag" "${files[@]}" --prerelease --target "$GITHUB_SHA" --title "Development build $tag" --notes "$notes"
           fi
@@ -255,7 +276,8 @@ jobs:
           if [ "v${{ steps.apk.outputs.version }}" != "$GITHUB_REF_NAME" ]; then
             echo "::error::Tag $GITHUB_REF_NAME doesn't match appVersion ${{ steps.apk.outputs.version }}"; exit 1
           fi
-          notes="amvc ${{ steps.apk.outputs.version }}, built from the tag (workflow run ${GITHUB_RUN_NUMBER}; no dev build of ${GITHUB_SHA::7} was left to promote)."$'\n\n'"amvc is MIT licensed. It contains FFmpeg ${FFMPEG_VERSION} (LGPL 2.1 or later) and dav1d ${DAV1D_VERSION} (BSD 2-Clause), linked statically; license texts and source locations are in the APK under assets/licenses/ and in this repository."
+          notes=$(python3 softfog/tools/release_notes.py stable --changelog CHANGELOG.md --version "${{ steps.apk.outputs.version }}")
+          notes+=$'\n'"amvc ${{ steps.apk.outputs.version }}, built from the tag (workflow run ${GITHUB_RUN_NUMBER}; no dev build of ${GITHUB_SHA::7} was left to promote)."$'\n\n'"amvc is MIT licensed. It contains FFmpeg ${FFMPEG_VERSION} (LGPL 2.1 or later) and dav1d ${DAV1D_VERSION} (BSD 2-Clause), linked statically; license texts and source locations are in the APK under assets/licenses/ and in this repository."
           gh release create "${GITHUB_REF_NAME}" "dist/${{ steps.apk.outputs.name }}" "dist/${{ steps.apk.outputs.name_v7a }}" \
             --verify-tag --latest --title "amvc ${{ steps.apk.outputs.version }}" --notes "$notes"
 

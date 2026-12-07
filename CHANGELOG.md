@@ -1,0 +1,53 @@
+# Changelog
+
+Changes to amvc, the resumable batch AMV converter. The format follows
+[Keep a Changelog](https://keepachangelog.com/en/1.1.0/); versions are semantic. Each section
+starts with its highlights; changes land in Unreleased with the commit that makes them
+(softfog spec `04-changelog.md`).
+
+## [Unreleased]
+
+### Highlights
+- What's new: tap ⓘ next to an available update to read its changes, including those of builds you skipped
+- About shows what's new in the installed version and the full changelog
+
+### Added
+- Release notes on every build, written from this changelog and the build's commits (D-067).
+- About → What's new in this version (collapsed), and Full changelog.
+
+### Changed
+- softfog core 0.2.0.
+
+## [0.0.9] - 2026-12-06
+
+### Highlights
+- In-app updates: ⋮ → About → Check now; updates download only what changed and are checked against GitHub's SHA-256 before Android installs them
+- About and open-source licences screens
+
+### Added
+- softfog core 0.1.0: update card, update banner on the bench tab, notifications for progress and "amvc updated" (D-065, D-066).
+- Update channels: Stable by default; Dev in hidden Developer options (tap the version on About 7 times).
+- No update installs while a benchmark runs.
+- Copy device info on About, for bug reports.
+- Permissions for the updater: internet, installing updates, notifications.
+
+### Changed
+- Cards use amvc's blue-grey surface tones; the Developer options card is a muted tint of the same hue.
+- Stable releases promote the tested dev build's APKs unchanged.
+
+### Known issues
+- On Android 10, the first in-app check after updating from 0.0.8 can fail with "socket failed: EPERM": reinstall or reboot once (softfog spec `02-updates.md`).
+
+## Before 0.0.9
+
+### Highlights
+- Development builds 0.0.2 to 0.0.8 (2026-11-19 to 2026-12-05): the conversion engine's parts and the decode bench, not yet a converter
+
+### Added
+- FFmpeg 9.1 and dav1d 1.5.5, built for armeabi-v7a and arm64-v8a and linked statically (D-046).
+- AMV video and audio encoders from FFmpeg, and amvc's own AMV muxer, byte for byte the same as FFmpeg's (D-049, D-051).
+- Native downscale with NEON: display rotation, non-square pixels, interlaced fields, 4:2:2 and 4:4:4 sources (D-053, D-055).
+- Decoding: FFmpeg demuxing with software or MediaCodec hardware decoding, chosen per source by the measured rule for the tablet's chip; audio downmix to mono and resampling (D-054, D-057, D-060).
+- Decode bench with JSON run plans, cool-down and results files; pickers reopen the last folder used (D-059, D-061).
+- A dev pre-release for every build, installed on the tablet with `apkdelta amvc` (D-062).
+- Open-source licences in every APK; amvc's own code is MIT licensed (D-064).

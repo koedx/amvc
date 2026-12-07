@@ -37,6 +37,7 @@ class AmvcApp : Application() {
                 ),
                 noticeAsset = "licenses/NOTICE.txt",
                 aboutLibraries = R.raw.aboutlibraries,
+                changelogAsset = "changelog/CHANGELOG.md",
                 busy = AmvcBusyHook,
             ),
         )
