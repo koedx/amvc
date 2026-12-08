@@ -40,7 +40,8 @@ class PreflightTest {
         val r = Preflight.check(source(video(), audio(1, "eng")), profile, "eng", false, 100L shl 20)
         assertFalse(r.canStart)
         assertEquals(r.storage.neededBytes - (100L shl 20), r.storage.missingBytes)
-        assertEquals(r.storage.outputBytes / 10, r.storage.marginBytes)
+        // 10% of 438 MB is under the 64 MiB floor.
+        assertEquals(64L shl 20, r.storage.marginBytes)
     }
 
     @Test
@@ -66,7 +67,7 @@ class PreflightTest {
         fun fp() = RandomAccessFile(f, "r").use { SourceFingerprint.of(f.length(), 1, ChannelIo(it.channel)) }
         val a = fp()
         assertEquals(a, fp())
-        val bytes = f.readBytes().also { it[299_999] = 1 }
+        val bytes = f.readBytes().also { it[299_999] = (it[299_999] + 1).toByte() }
         f.writeBytes(bytes)
         assertNotEquals(a.tailSha256, fp().tailSha256)
         assertEquals(a.headSha256, fp().headSha256)
