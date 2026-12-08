@@ -111,7 +111,8 @@ class ConvertWorker(context: Context, params: WorkerParameters) : Worker(context
             val control = object : JobControl {
                 override fun stopRequested(): StopReason? = ConvertController.stopFor(item.id) ?: when {
                     !isStopped -> null
-                    stopReason == WorkInfo.STOP_REASON_FOREGROUND_SERVICE_TIMEOUT -> StopReason.TIME_LIMIT
+                    // The 6-hour limit exists from Android 15; stop reasons are reported from 12.
+                    Build.VERSION.SDK_INT >= 31 && stopReason == WorkInfo.STOP_REASON_FOREGROUND_SERVICE_TIMEOUT -> StopReason.TIME_LIMIT
                     else -> StopReason.PAUSE
                 }
                 override fun freeBytes(): Long = Reservation.freeBytes(pfd.fileDescriptor)
