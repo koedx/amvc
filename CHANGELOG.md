@@ -8,9 +8,11 @@ starts with its highlights; changes land in Unreleased with the commit that make
 ## [Unreleased]
 
 ### Highlights
-- Groundwork for converting files (the Convert tab comes later in this version)
+- Convert tab: pick a video and an output folder, check, Start; Pause, Resume and Cancel at any time without losing work
+- Conversions keep going in the background and pick up where they stopped after a crash, a reboot or an update
 
 ### Added
+- Convert tab beside Bench (bottom bar, or a rail on wide screens): one source file, an output folder, the damaged-source choice, and a check before starting (audio track, an existing output, decoder, space needed against free space) (D-068).
 - Conversions run in the background with a notification showing progress, Pause and Cancel; they continue after a reboot or a crash from their last checkpoint (D-068).
 - An update waits until a running conversion has paused, and the conversion continues afterwards.
 

@@ -69,7 +69,7 @@ import org.json.JSONObject
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-fun BenchScreen(onAbout: () -> Unit, vm: BenchViewModel = viewModel()) {
+fun BenchScreen(onAbout: () -> Unit, bottomBar: @Composable () -> Unit = {}, vm: BenchViewModel = viewModel()) {
     val state by vm.state.collectAsStateWithLifecycle()
     val context = LocalContext.current
     // Both pickers open where they were last used (D-059); the system picker treats it as a hint.
@@ -92,6 +92,7 @@ fun BenchScreen(onAbout: () -> Unit, vm: BenchViewModel = viewModel()) {
     val native = remember { NativeBuildInfo.load() }
 
     Scaffold(
+        bottomBar = bottomBar,
         topBar = {
             TopAppBar(
                 title = {
@@ -352,7 +353,7 @@ private fun <T> Dropdown(options: List<T>, selected: T, label: (T) -> String, on
 
 /** ⋮ in the top bar. amvc has no Settings yet, so About is reached from here (D-065). */
 @Composable
-private fun OverflowMenu(onAbout: () -> Unit) {
+internal fun OverflowMenu(onAbout: () -> Unit) {
     var open by remember { mutableStateOf(false) }
     Box {
         IconButton(onClick = { open = true }) { Icon(SoftFogIcons.More, contentDescription = "More options") }
