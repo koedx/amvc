@@ -17,6 +17,7 @@ starts with its highlights; changes land in Unreleased with the commit that make
 - An update waits until a running conversion has paused, and the conversion continues afterwards.
 
 ### Changed
+- softfog core 0.5.0: an update can no longer hang (getting ready gives up after 30 seconds; while Android's confirmation is awaited it can be reopened or cancelled); the update card and notifications show how much a delta update saves; About no longer links to the source repository.
 - Gaps in a source's timestamps up to 30 s are now filled the same way for picture and sound (the picture used to stop filling after 10 s, which would have put sound out of sync after a longer gap) (D-068).
 
 ## [0.0.10] - 2026-12-07

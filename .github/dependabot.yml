@@ -1,0 +1,10 @@
+# softfog core follows its release branch (branch = release in .gitmodules): a PR appears when a
+# new core version is published. Merge by hand with a CHANGELOG line; never auto-merge (softfog D-010).
+version: 2
+updates:
+  - package-ecosystem: gitsubmodule
+    directory: /
+    schedule:
+      interval: daily
+    commit-message:
+      prefix: "softfog core"
