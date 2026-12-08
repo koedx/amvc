@@ -78,6 +78,9 @@ class AmvMuxer private constructor(
     /** Bytes written so far, buffered ones included. */
     val position: Long get() = flushedTo + buffer.position()
 
+    /** Video chunks written so far, repeats included. */
+    val videoFramesWritten: Long get() = videoFrames
+
     /** Appends one video frame (the buffer's remaining bytes; its position is left unchanged). */
     fun writeVideo(packet: ByteBuffer) {
         checkOpen()
@@ -92,6 +95,29 @@ class AmvMuxer private constructor(
         lastVideoOffset = position
         writeChunk(VIDEO, packet.duplicate())
         videoFrames++
+    }
+
+    /**
+     * Appends the last video frame again (frame-rate conversion filling a skipped slot). Same
+     * bytes as [writeVideo] with that frame; works after [resume] too, which rereads it.
+     */
+    fun repeatVideo() {
+        writeVideo(ByteBuffer.wrap(lastVideo, 0, lastVideoSize))
+    }
+
+    /**
+     * Appends a silent audio block (no real samples: the duration ignores it), the same block
+     * the muxer inserts itself; for a job whose source audio has ended or does not exist.
+     */
+    fun writeSilentAudio() {
+        checkOpen()
+        if (lastStream == AUDIO) {
+            lastVideoOffset = position
+            writeChunk(VIDEO, ByteBuffer.wrap(lastVideo, 0, lastVideoSize))
+            videoFrames++
+            repeatedVideo++
+        }
+        writeChunk(AUDIO, silentBlock.duplicate())
     }
 
     /**

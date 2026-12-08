@@ -7,7 +7,7 @@ Spec version 0.10.0 · Revision date 2026-12-08. The app is a decode benchmark o
 - The 2x offset (x = 64) was not separately measured; 2x is no longer a built-in profile.
 - Checkpointing costs under 1% of runtime on the tablet's storage.
 - Write-ahead logging memory overhead is acceptable on the tablet.
-- A resumed file has no audible audio discontinuity at the resume point. With 500 ms of pre-roll the resumed samples should equal the uninterrupted ones within 2 LSB (CI check on FLAC and AAC, D-068); on the player UNVERIFIED.
+- A resumed file has no audible audio discontinuity at the resume point. With 500 ms of pre-roll the resumed samples equal the uninterrupted ones bit for bit in CI (FLAC and AAC below the limiter's ceiling, both ABIs, 2026-12-08); a loud passage at the resume point (limiter acting) and the player are UNVERIFIED.
 - The `onTimeout` pause on Android 15 and later (6 h per 24 h for `dataSync` and `mediaProcessing`) leaves a resumable item. Test: shorten the limit with `adb shell device_config put activity_manager media_processing_fgs_timeout_duration <ms>` on an Android 15+ device.
 - The 64:45 side-trim target, capped at 20% of the width, matches what the user wants on the player (inherited from the original script; check with D03 and E05).
 - All files access is enough to read and write the user's folders on the tablet.
