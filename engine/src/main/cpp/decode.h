@@ -109,6 +109,11 @@ int amv_ar_read(AmvAudioReader *r, int16_t *dst, int max);
 // round((us - origin_us) * 22050 / 1e6).
 int amv_ar_seek(AmvAudioReader *r, int64_t us);
 
+// Continues so that the next sample read is output sample `sample` (sample-exact). Decoding
+// restarts about `preroll` samples earlier and that output is discarded, so the decoder (MDCT
+// overlap), the resampler and the limiter have settled by `sample` (D-068).
+int amv_ar_seek_sample(AmvAudioReader *r, int64_t sample, int64_t preroll);
+
 typedef struct {
     int64_t decode_errors;     // failed packets and demux errors
     int64_t gaps, gap_samples; // timestamp gaps filled with silence (input samples)

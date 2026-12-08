@@ -69,6 +69,7 @@ object AmvcNative {
     /** Up to [max] samples into [dst] (direct, native order); 0 at the end. */
     external fun arRead(handle: Long, dst: ByteBuffer, max: Int): Int
     external fun arSeek(handle: Long, us: Long)
+    external fun arSeekSample(handle: Long, sample: Long, preroll: Long)
     /** 9 values; see AudioStats. */
     external fun arStats(handle: Long, stats: LongArray)
     external fun arDownmix(handle: Long): String

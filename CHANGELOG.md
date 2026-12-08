@@ -8,6 +8,14 @@ starts with its highlights; changes land in Unreleased with the commit that make
 ## [Unreleased]
 
 ### Highlights
+- Groundwork for converting files (the Convert tab comes later in this version)
+
+### Changed
+- Gaps in a source's timestamps up to 30 s are now filled the same way for picture and sound (the picture used to stop filling after 10 s, which would have put sound out of sync after a longer gap) (D-068).
+
+## [0.0.10] - 2026-12-07
+
+### Highlights
 - What's new: tap ⓘ next to an available update to read its changes, including those of builds you skipped
 - About shows what's new in the installed version and the full changelog
 

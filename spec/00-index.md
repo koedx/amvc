@@ -1,6 +1,6 @@
 # amvc — spec index
 
-Spec version: 0.9.16 · Revision date: 2026-12-07
+Spec version: 0.10.0 · Revision date: 2026-12-08
 
 Note: the app tracks `APP_VERSION` (semantic) and `REVISION_DATE` (ISO date) as two separate constants and shows both together in the HUD. The line above is the spec's own version, not the app's.
 
@@ -31,7 +31,7 @@ Each topic file states the **current design only** and is edited in place. Histo
   3. AMV muxer in Kotlin (header, interleaved chunks, duration, trailer, reopen and truncate to a checkpoint); native `fallocate` keep-size; JVM tests byte-compare with FFmpeg's AMV muxer.
   4. Native NEON downscale (8/10-bit planes, strides, rotation, pixel shape, field selection, capped trim, borders, limited to full range, HDR tone-map at output size) with a scalar C version tested on the CI host; tablet timing in the app's bench screen.
   5. Decode front ends: FFmpeg probes and demuxes everything; hardware video through MediaCodec, fed from that demuxer; software video decoded natively; audio always through FFmpeg (downmix, resample, limiter) (`04-engine.md`, Decode front ends).
-  6. Job: frame-rate conversion, interleave, 5 s checkpoints (fsync before the row), Room resume, foreground service with Pause and Cancel, single-file preflight (storage, audio track, damage policy), minimal screen (file, output folder, Start, Pause, Resume, progress) beside the bench tab.
+  6. Job: frame-rate conversion, interleave, 5 s checkpoints (fsync before the row), Room resume, foreground service with Pause and Cancel, single-file preflight (storage, audio track, damage policy), minimal screen (file, output folder, Start, Pause, Resume, progress) beside the bench tab. Design D-068 (`04-engine.md`, Job), built as 6a (file access, pre-rolled audio seek, gap rule), 6b (job loop), 6c (database, fingerprint, preflight), 6d (worker and service), 6e (Convert tab, `step6` bench plan); APP_VERSION 0.0.11.
   Between 5 and 6: bench plans (D-061), one tap runs the tablet checks over the clips folder and writes a results file (`07-ui.md`, Bench plans).
   Also between 5 and 6, v0.0.9: in-app updater and About from softfog core (D-065, D-066); verified on the tablet 2026-12-07.
   v0.0.10: changelog and release notes (D-067, softfog core 0.2.0); built, tablet check pending.

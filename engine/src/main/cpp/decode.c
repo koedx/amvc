@@ -740,7 +740,9 @@ struct AmvAudioReader {
     enum AVSampleFormat in_fmt;
     AVChannelLayout in_layout;
     int64_t origin_us, target_us;
-    int exact;                 // next audio placed exactly at target_us (start, after a seek)
+    int64_t target_out;        // >= 0: place at this output sample (exact on the input grid); else target_us
+    int64_t discard;           // output samples still to drop after a pre-rolled seek
+    int exact;                 // next audio placed exactly at the target (start, after a seek)
     int64_t expected;          // next input sample position (absolute, input rate)
     AmvLimiter *lim;
     float *fbuf, *lbuf;
@@ -792,6 +794,7 @@ int amv_ar_open(AmvAudioReader **pr, int fd, const char *path, int stream, int64
     r->dec->thread_count = 1;
     if ((ret = avcodec_open2(r->dec, codec, NULL)) < 0) goto fail;
     r->origin_us = r->target_us = origin_us;
+    r->target_out = 0;
     r->exact = 1;
     snprintf(r->downmix, sizeof r->downmix, "no audio decoded yet");
     *pr = r;
@@ -927,7 +930,10 @@ static int place_frame(AmvAudioReader *r, AVFrame *f) {
     int64_t ts = f->best_effort_timestamp != AV_NOPTS_VALUE ? f->best_effort_timestamp : f->pts;
     int64_t skip = 0, silence = 0;
     int resync = 0;
-    if (r->exact) r->expected = av_rescale(r->target_us, rate, AV_TIME_BASE);
+    if (r->exact)
+        r->expected = r->target_out >= 0
+            ? av_rescale(r->origin_us, rate, AV_TIME_BASE) + av_rescale(r->target_out, rate, AMV_AUDIO_RATE)
+            : av_rescale(r->target_us, rate, AV_TIME_BASE);
     if (ts != AV_NOPTS_VALUE) {
         int64_t p = av_rescale_q(ts, r->st->time_base, (AVRational){1, rate});
         int64_t diff = p - r->expected;
@@ -993,6 +999,13 @@ static int step(AmvAudioReader *r) {
 int amv_ar_read(AmvAudioReader *r, int16_t *dst, int max) {
     int n = 0;
     while (n < max) {
+        if (r->discard > 0 && r->pend_off < r->pend_n) {   // pre-roll after a seek
+            int64_t k = r->pend_n - r->pend_off;
+            if (k > r->discard) k = r->discard;
+            r->pend_off += (int)k;
+            r->discard -= k;
+            continue;
+        }
         if (r->pend_off < r->pend_n) {
             int k = r->pend_n - r->pend_off;
             if (k > max - n) k = max - n;
@@ -1014,7 +1027,7 @@ int amv_ar_read(AmvAudioReader *r, int16_t *dst, int max) {
     return n;
 }
 
-int amv_ar_seek(AmvAudioReader *r, int64_t us) {
+static int seek_to(AmvAudioReader *r, int64_t us) {
     int64_t ts = av_rescale_q(us, AV_TIME_BASE_Q, r->st->time_base);
     int ret = av_seek_frame(r->fmt, r->stream, ts, AVSEEK_FLAG_BACKWARD);
     if (ret < 0) ret = avformat_seek_file(r->fmt, r->stream, INT64_MIN, ts, ts, 0);
@@ -1028,7 +1041,32 @@ int amv_ar_seek(AmvAudioReader *r, int64_t us) {
     r->pend_n = r->pend_off = 0;
     r->demux_eof = r->decoder_eof_sent = r->decoder_eof = r->swr_drained = r->done = 0;
     r->target_us = us;
+    r->target_out = -1;
+    r->discard = 0;
     r->exact = 1;
+    return 0;
+}
+
+int amv_ar_seek(AmvAudioReader *r, int64_t us) { return seek_to(r, us); }
+
+static int64_t gcd64(int64_t a, int64_t b) {
+    while (b) { int64_t t = a % b; a = b; b = t; }
+    return a;
+}
+
+int amv_ar_seek_sample(AmvAudioReader *r, int64_t sample, int64_t preroll) {
+    if (sample < 0 || preroll < 0) return AVERROR(EINVAL);
+    // Start of the pre-roll, rounded down to an output sample that falls exactly on an input
+    // sample (every 147 at 48 kHz), so the resampler restarts in phase with the original run.
+    int rate = r->st->codecpar->sample_rate;
+    int64_t step = rate > 0 ? AMV_AUDIO_RATE / gcd64(rate, AMV_AUDIO_RATE) : 1;
+    int64_t start = sample - preroll;
+    if (start < 0) start = 0;
+    start -= start % step;
+    int ret = seek_to(r, r->origin_us + av_rescale(start, AV_TIME_BASE, AMV_AUDIO_RATE));
+    if (ret < 0) return ret;
+    r->target_out = start;
+    r->discard = sample - start;
     return 0;
 }
 

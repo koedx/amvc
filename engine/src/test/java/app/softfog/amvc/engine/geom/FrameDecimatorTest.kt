@@ -76,10 +76,55 @@ class FrameDecimatorTest {
     }
 
     @Test
-    fun hugeGapIsCapped() {
+    fun gapUpToThirtySecondsIsFilled() {
         val d = FrameDecimator(25)
         d.accept(0)
+        val dec = d.accept(20_000_000)
+        assertTrue(dec.emit)
+        assertEquals(499, dec.repeatPrevious)
+        assertEquals(500L, dec.slot)
+        assertFalse(dec.discontinuity)
+        assertEquals(499L, d.repeated)
+    }
+
+    @Test
+    fun jumpOverThirtySecondsReanchorsWithoutFilling() {
+        val d = FrameDecimator(25)
+        d.accept(0)
+        d.accept(40_000)
         val dec = d.accept(3_600_000_000)
-        assertEquals(FrameDecimator.MAX_REPEAT.toInt(), dec.repeatPrevious)
+        assertTrue(dec.emit && dec.discontinuity)
+        assertEquals(0, dec.repeatPrevious)
+        assertEquals(2L, dec.slot)
+        // The new timeline continues normally after the jump.
+        assertEquals(3L, d.accept(3_600_040_000).slot)
+        assertEquals(1L, d.discontinuities)
+    }
+
+    @Test
+    fun backwardJumpOverThirtySecondsReanchors() {
+        val d = FrameDecimator(25)
+        for (i in 0 until 2000) d.accept(i * 40_000L)             // 80 s
+        val dec = d.accept(0)                                       // timestamps restart
+        assertTrue(dec.emit && dec.discontinuity)
+        assertEquals(2000L, dec.slot)
+        assertEquals(2001L, d.accept(40_000).slot)
+    }
+
+    @Test
+    fun resumedTimelineMatchesUninterrupted() {
+        val pts = (0 until 600).map { (it * 1_000_000.0 / 23.976).toLong() + 5_000_000 } +
+            (0 until 300).map { 4_000_000_000L + it * 40_000L }      // a discontinuity on the way
+        val whole = FrameDecimator(25)
+        val expected = pts.map { whole.accept(it) }
+        for (cut in listOf(1, 137, 600, 601, 750)) {
+            val first = FrameDecimator(25)
+            val got = pts.take(cut).map { first.accept(it) }.toMutableList()
+            val resumed = FrameDecimator(25).apply { restore(first.state!!) }
+            // A resume decodes again from a key frame before the cut; those pictures are dropped.
+            pts.subList(maxOf(0, cut - 12), cut).forEach { assertFalse(resumed.accept(it).emit) }
+            got += pts.drop(cut).map { resumed.accept(it) }
+            assertEquals("cut at $cut", expected, got)
+        }
     }
 }

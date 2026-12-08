@@ -3,6 +3,8 @@ package app.softfog.amvc.engine.amv
 import java.io.IOException
 import java.nio.ByteBuffer
 import java.nio.ByteOrder
+import app.softfog.amvc.engine.storage.ChannelIo
+import app.softfog.amvc.engine.storage.RandomAccessIo
 import java.nio.channels.FileChannel
 
 /**
@@ -49,11 +51,11 @@ class AmvResumeException(message: String) : IOException(message)
  * pairs; the padding counters report when it did not.
  *
  * Audio blocks must be exactly [AmvParams.blockBytes] long (FFmpeg only warns; players crash).
- * The channel must be readable and writable (resume reads the header and last video chunk).
+ * The file must be readable and writable (resume reads the header and last video chunk).
  * Writes are buffered; [checkpoint] and [finish] force them to disk. Not thread-safe.
  */
 class AmvMuxer private constructor(
-    private val channel: FileChannel,
+    private val io: RandomAccessIo,
     val params: AmvParams,
     startOffset: Long,
     private var videoFrames: Long,
@@ -122,11 +124,11 @@ class AmvMuxer private constructor(
         checkOpen()
         check(lastStream != VIDEO) { "checkpoint inside a pair (last chunk was video)" }
         flush()
-        channel.force(false)
+        io.force()
         return AmvCheckpoint(position, videoFrames, audioSamples, lastVideoOffset, paddedAudio, repeatedVideo)
     }
 
-    /** Writes the trailer and the duration, forces the file to disk. The channel stays open. */
+    /** Writes the trailer and the duration, forces the file to disk. The file stays open. */
     fun finish(): AmvResult {
         checkOpen()
         if (lastStream == VIDEO) {
@@ -142,7 +144,7 @@ class AmvMuxer private constructor(
             AmvParams.rescale(audioSamples, 1_000_000L, params.sampleRate.toLong()),
         )
         writeFully(ByteBuffer.wrap(AmvParams.durationField(micros)), AmvParams.DURATION_OFFSET.toLong())
-        channel.force(false)
+        io.force()
         finished = true
         return AmvResult(position, videoFrames, audioSamples, micros, paddedAudio, repeatedVideo)
     }
@@ -176,7 +178,7 @@ class AmvMuxer private constructor(
 
     private fun writeFully(src: ByteBuffer, at: Long) {
         var pos = at
-        while (src.hasRemaining()) pos += channel.write(src, pos)
+        while (src.hasRemaining()) pos += io.write(src, pos)
     }
 
     private fun checkOpen() = check(!finished) { "muxer finished" }
@@ -190,13 +192,13 @@ class AmvMuxer private constructor(
         private val TAG_AUDIO = "01wb".toByteArray(Charsets.US_ASCII)
         private val TRAILER = "AMV_END_".toByteArray(Charsets.US_ASCII)
 
-        /** Starts a new file: truncates [channel] to 0 and writes the header. */
-        fun create(channel: FileChannel, params: AmvParams): AmvMuxer {
-            channel.truncate(0)
+        /** Starts a new file: truncates [io] to 0 and writes the header. */
+        fun create(io: RandomAccessIo, params: AmvParams): AmvMuxer {
+            io.truncate(0)
             val header = ByteBuffer.wrap(params.header())
             var pos = 0L
-            while (header.hasRemaining()) pos += channel.write(header, pos)
-            return AmvMuxer(channel, params, AmvParams.HEADER_SIZE.toLong(), 0, 0, -1, 0, 0, NONE, ByteArray(0))
+            while (header.hasRemaining()) pos += io.write(header, pos)
+            return AmvMuxer(io, params, AmvParams.HEADER_SIZE.toLong(), 0, 0, -1, 0, 0, NONE, ByteArray(0))
         }
 
         /**
@@ -204,44 +206,49 @@ class AmvMuxer private constructor(
          * gives (unfinished: duration 0) and that it reaches the checkpoint, truncates it there
          * and rereads the last video frame. Throws [AmvResumeException] when it cannot.
          */
-        fun resume(channel: FileChannel, params: AmvParams, checkpoint: AmvCheckpoint): AmvMuxer {
+        fun resume(io: RandomAccessIo, params: AmvParams, checkpoint: AmvCheckpoint): AmvMuxer {
             val header = ByteBuffer.allocate(AmvParams.HEADER_SIZE)
-            readFully(channel, header, 0)
+            readFully(io, header, 0)
             if (!header.array().contentEquals(params.header())) {
                 throw AmvResumeException("header does not match the profile, or the file is finished")
             }
             val cp = checkpoint
-            val size = channel.size()
+            val size = io.size()
             if (cp.byteOffset < AmvParams.HEADER_SIZE || size < cp.byteOffset) {
                 throw AmvResumeException("file is $size bytes, checkpoint at ${cp.byteOffset}")
             }
-            channel.truncate(cp.byteOffset)
+            io.truncate(cp.byteOffset)
             var lastVideo = ByteArray(0)
             if (cp.lastVideoOffset >= 0) {
                 if (cp.lastVideoOffset < AmvParams.HEADER_SIZE || cp.lastVideoOffset + 8 > cp.byteOffset) {
                     throw AmvResumeException("last video chunk offset ${cp.lastVideoOffset} out of range")
                 }
                 val head = ByteBuffer.allocate(8).order(ByteOrder.LITTLE_ENDIAN)
-                readFully(channel, head, cp.lastVideoOffset)
+                readFully(io, head, cp.lastVideoOffset)
                 val n = head.getInt(4)
                 if (!head.array().copyOf(4).contentEquals(TAG_VIDEO) || n < 0 || cp.lastVideoOffset + 8 + n > cp.byteOffset) {
                     throw AmvResumeException("no video chunk at ${cp.lastVideoOffset}")
                 }
                 val data = ByteBuffer.allocate(n)
-                readFully(channel, data, cp.lastVideoOffset + 8)
+                readFully(io, data, cp.lastVideoOffset + 8)
                 lastVideo = data.array()
             }
             val last = if (cp.byteOffset == AmvParams.HEADER_SIZE.toLong()) NONE else AUDIO
             return AmvMuxer(
-                channel, params, cp.byteOffset, cp.videoFrames, cp.audioSamples, cp.lastVideoOffset,
+                io, params, cp.byteOffset, cp.videoFrames, cp.audioSamples, cp.lastVideoOffset,
                 cp.paddedAudio, cp.repeatedVideo, last, lastVideo,
             )
         }
 
-        private fun readFully(channel: FileChannel, dst: ByteBuffer, at: Long) {
+        fun create(channel: FileChannel, params: AmvParams): AmvMuxer = create(ChannelIo(channel), params)
+
+        fun resume(channel: FileChannel, params: AmvParams, checkpoint: AmvCheckpoint): AmvMuxer =
+            resume(ChannelIo(channel), params, checkpoint)
+
+        private fun readFully(io: RandomAccessIo, dst: ByteBuffer, at: Long) {
             var pos = at
             while (dst.hasRemaining()) {
-                val n = channel.read(dst, pos)
+                val n = io.read(dst, pos)
                 if (n < 0) throw AmvResumeException("file ends at $pos")
                 pos += n
             }

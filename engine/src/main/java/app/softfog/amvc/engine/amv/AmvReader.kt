@@ -2,6 +2,8 @@ package app.softfog.amvc.engine.amv
 
 import java.nio.ByteBuffer
 import java.nio.ByteOrder
+import app.softfog.amvc.engine.storage.ChannelIo
+import app.softfog.amvc.engine.storage.RandomAccessIo
 import java.nio.channels.FileChannel
 
 /** The header fields of an AMV file. */
@@ -45,8 +47,10 @@ data class AmvScan(
  * `AMV_END_`. Tolerates a cut-off end (partial outputs), stopping at the first incomplete or
  * unknown chunk.
  */
-class AmvReader(private val channel: FileChannel) {
-    private val fileSize: Long = channel.size()
+class AmvReader(private val io: RandomAccessIo) {
+    constructor(channel: FileChannel) : this(ChannelIo(channel))
+
+    private val fileSize: Long = io.size()
 
     val header: AmvHeader = readHeader()
 
@@ -132,7 +136,7 @@ class AmvReader(private val channel: FileChannel) {
     private fun read(dst: ByteBuffer, at: Long) {
         var pos = at
         while (dst.hasRemaining()) {
-            val n = channel.read(dst, pos)
+            val n = io.read(dst, pos)
             check(n >= 0) { "unexpected end of file at $pos" }
             pos += n
         }

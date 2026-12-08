@@ -42,6 +42,14 @@ class AudioReader(context: Context, uri: Uri, val stream: ProbedStream, val orig
     /** Continues from [us]; the next sample is output sample round((us - originUs) * 22050 / 1e6). */
     fun seek(us: Long) = AmvcNative.arSeek(handle, us)
 
+    /**
+     * Continues so that the next sample read is output sample [sample] (a resume: the muxer's
+     * audio sample count). Decoding restarts [prerollSamples] earlier and that output is
+     * discarded, so the decoder, resampler and limiter have settled (D-068).
+     */
+    fun seekToSample(sample: Long, prerollSamples: Long = PREROLL_SAMPLES) =
+        AmvcNative.arSeekSample(handle, sample, prerollSamples)
+
     val stats: AudioStats
         get() {
             AmvcNative.arStats(handle, statsBuf)
@@ -55,6 +63,11 @@ class AudioReader(context: Context, uri: Uri, val stream: ProbedStream, val orig
     override fun close() {
         if (handle != 0L) AmvcNative.arClose(handle)
         handle = 0L
+    }
+
+    companion object {
+        /** 500 ms: codec overlap (Opus asks for 80 ms) and about 5 of the limiter's 80 ms release constants. */
+        const val PREROLL_SAMPLES = 11_025L
     }
 }
 

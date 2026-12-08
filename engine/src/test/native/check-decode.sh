@@ -5,7 +5,7 @@
 #   - software decoding: every picture's MD5 against the host ffmpeg's framemd5 (bit-exact codecs);
 #   - packets for hardware decoding: Annex B parameter sets and packets for H.264 and HEVC;
 #   - each added pixel layout through the downscale (NEON against scalar);
-#   - audio: downmix matrix, resampled length, late start, trim, gap, seek, limiter.
+#   - audio: downmix matrix, resampled length, late start, trim, gap, seek, pre-rolled resume, limiter.
 # Usage: check-decode.sh [ABI...]   (default: armeabi-v7a arm64-v8a)
 # Needs: build.sh's output, the NDK, qemu-user, and an ffmpeg with libx264, libx265, libvpx,
 # libaom, mjpeg, mpeg2video, ac3 and flac encoders on the host. Writes only to a temporary
@@ -75,6 +75,7 @@ ff -f lavfi -i "aevalsrc=0|0|$(tone 0.25)|0|0|0:channel_layout=5.1(side):sample_
 ff -f lavfi -i "aevalsrc=0|0|$(tone 0.25)|0|0|0:channel_layout=5.1(side):sample_rate=48000:duration=4" -c:a ac3 -b:a 384k -center_mixlev 0.595 "$media/a_51_centre.ac3"
 ff -f lavfi -i "aevalsrc=$(tone 0.5)|$(tone 0.5):channel_layout=stereo:sample_rate=48000:duration=10" -c:a flac "$media/a_stereo_10s.flac"
 ff -f lavfi -i "aevalsrc=$(tone 0.5):sample_rate=44100:duration=2" -c:a flac "$media/a_mono.flac"
+ff -f lavfi -i "aevalsrc=$(tone 0.5)|$(tone 0.5):channel_layout=stereo:sample_rate=48000:duration=10" -c:a aac -b:a 128k "$media/a_stereo_aac.m4a"
 ff -itsoffset 1 -i "$media/a_mono.flac" -c copy "$media/a_late.mka"
 ff -f lavfi -i "aevalsrc=$(tone 0.5):sample_rate=44100:duration=2" -af "asetpts=PTS+gte(T\,1)*0.3/TB" -c:a flac "$media/a_gap.mka"
 ff -f lavfi -i "aevalsrc=$(tone 1.0)|$(tone 1.0):channel_layout=stereo:sample_rate=48000:duration=2" -c:a pcm_s16le "$media/a_loud.wav"
@@ -180,6 +181,15 @@ for abi in "${abis[@]}"; do
     bash -c 'near "$(sed -nE "s/^samples //p" <<< "$1")" 220500 2 && grep -qx "limited 0" <<< "$1" && near "$(sed -nE "s/^rms //p" <<< "$1")" 0.3536 0.003' _ "$o"
   o="$(dc audio "$media/a_stereo_10s.flac" 0 5000000)"
   check "seek to 5 s: $(field "$o" samples) samples (110250)" bash -c 'near "$(sed -nE "s/^samples //p" <<< "$1")" 110250 2' _ "$o"
+  # Resume (D-068): sample-exact, and after 500 ms of pre-roll the same samples as an
+  # uninterrupted read (FLAC: lossless; AAC: MDCT overlap). 77910 = 106 blocks of 735 (30 fps).
+  for f in a_stereo_10s.flac a_stereo_aac.m4a; do
+    o="$(dc audio-resume "$media/$f" 0 77910 0)"
+    printf '%s without pre-roll: %s differing, max %s\n' "$f" "$(field "$o" differ)" "$(field "$o" maxdiff)"
+    o="$(dc audio-resume "$media/$f" 0 77910 11025)"
+    check "$f resumed at 77910 with pre-roll: $(field "$o" tail), $(field "$o" differ) differing, max $(field "$o" maxdiff) (<= 2)" \
+      bash -c 'grep -qE "^tail ([0-9]+) \(expected \1\)$" <<< "$1" && [ "$(sed -nE "s/^maxdiff //p" <<< "$1")" -le 2 ]' _ "$o"
+  done
   o="$(dc audio "$media/a_late.mka" 0)"
   check "audio starting 1 s late: onset at $(field "$o" onset) (22050), $(field "$o" samples) samples (66150)" \
     bash -c 'near "$(sed -nE "s/^onset //p" <<< "$1")" 22050 30 && near "$(sed -nE "s/^samples //p" <<< "$1")" 66150 30' _ "$o"

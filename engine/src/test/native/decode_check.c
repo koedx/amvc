@@ -197,6 +197,49 @@ static int cmd_audio(const char *file, int64_t origin, int64_t seek) {
     return 0;
 }
 
+// Reads the whole stream, then again from output sample `at` after amv_ar_seek_sample with
+// `preroll`, and compares the resumed samples with the same samples of the uninterrupted read.
+static int read_all(AmvAudioReader *r, int16_t **all, int64_t *total) {
+    int16_t buf[4096];
+    int64_t cap = 0;
+    int ret;
+    *all = NULL;
+    *total = 0;
+    while ((ret = amv_ar_read(r, buf, 4096)) > 0) {
+        if (*total + ret > cap) { cap = (*total + ret) * 2; *all = realloc(*all, (size_t)cap * sizeof(int16_t)); }
+        memcpy(*all + *total, buf, (size_t)ret * sizeof(int16_t));
+        *total += ret;
+    }
+    return ret;
+}
+
+static int cmd_audio_resume(const char *file, int64_t origin, int64_t at, int64_t preroll) {
+    AmvAudioReader *r;
+    int16_t *whole, *tail;
+    int64_t n_whole, n_tail;
+    int ret = amv_ar_open(&r, -1, file, -1, origin);
+    if (ret < 0) return fail("open", ret);
+    if ((ret = read_all(r, &whole, &n_whole)) < 0) return fail("read", ret);
+    amv_ar_close(&r);
+    if ((ret = amv_ar_open(&r, -1, file, -1, origin)) < 0) return fail("open", ret);
+    if ((ret = amv_ar_seek_sample(r, at, preroll)) < 0) return fail("seek", ret);
+    if ((ret = read_all(r, &tail, &n_tail)) < 0) return fail("read", ret);
+    amv_ar_close(&r);
+    int64_t differ = 0;
+    int maxdiff = 0;
+    int64_t n = n_whole - at < n_tail ? n_whole - at : n_tail;
+    for (int64_t i = 0; i < n; i++) {
+        int d = abs(whole[at + i] - tail[i]);
+        if (d) differ++;
+        if (d > maxdiff) maxdiff = d;
+    }
+    printf("whole %" PRId64 "\ntail %" PRId64 " (expected %" PRId64 ")\ndiffer %" PRId64 "\nmaxdiff %d\n",
+           n_whole, n_tail, n_whole - at, differ, maxdiff);
+    free(whole);
+    free(tail);
+    return 0;
+}
+
 static int cmd_matrix(void) {
     struct { const char *name; AVChannelLayout layout; } cases[] = {
         {"mono", AV_CHANNEL_LAYOUT_MONO}, {"stereo", AV_CHANNEL_LAYOUT_STEREO},
@@ -308,6 +351,8 @@ int main(int argc, char **argv) {
     if (!strcmp(cmd, "scale") && argc == 3) return cmd_scale(argv[2]);
     if (!strcmp(cmd, "audio") && argc >= 4)
         return cmd_audio(argv[2], strtoll(argv[3], NULL, 10), argc > 4 ? strtoll(argv[4], NULL, 10) : -1);
+    if (!strcmp(cmd, "audio-resume") && argc == 6)
+        return cmd_audio_resume(argv[2], strtoll(argv[3], NULL, 10), strtoll(argv[4], NULL, 10), strtoll(argv[5], NULL, 10));
     if (!strcmp(cmd, "matrix")) return cmd_matrix();
     if (!strcmp(cmd, "limiter")) return cmd_limiter();
     fprintf(stderr, "bad arguments\n");

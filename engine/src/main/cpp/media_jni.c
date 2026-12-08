@@ -197,6 +197,12 @@ JNI(void, arSeek)(JNIEnv *env, jobject thiz, jlong h, jlong us) {
     if (ret < 0) throw_av(env, "audio seek", ret);
 }
 
+JNI(void, arSeekSample)(JNIEnv *env, jobject thiz, jlong h, jlong sample, jlong preroll) {
+    (void)thiz;
+    int ret = amv_ar_seek_sample((AmvAudioReader *)(intptr_t)h, sample, preroll);
+    if (ret < 0) throw_av(env, "audio seek", ret);
+}
+
 // stats: decode errors, gaps, gap samples, overlaps, overlap samples, discontinuities,
 // limited samples, output samples, peak (input, per million of full scale).
 JNI(void, arStats)(JNIEnv *env, jobject thiz, jlong h, jlongArray stats) {
