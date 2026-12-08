@@ -10,6 +10,10 @@ starts with its highlights; changes land in Unreleased with the commit that make
 ### Highlights
 - Groundwork for converting files (the Convert tab comes later in this version)
 
+### Added
+- Conversions run in the background with a notification showing progress, Pause and Cancel; they continue after a reboot or a crash from their last checkpoint (D-068).
+- An update waits until a running conversion has paused, and the conversion continues afterwards.
+
 ### Changed
 - Gaps in a source's timestamps up to 30 s are now filled the same way for picture and sound (the picture used to stop filling after 10 s, which would have put sound out of sync after a longer gap) (D-068).
 

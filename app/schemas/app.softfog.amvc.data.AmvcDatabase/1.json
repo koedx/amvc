@@ -1,0 +1,434 @@
+{
+  "formatVersion": 1,
+  "database": {
+    "version": 1,
+    "identityHash": "7012ef9fdc92ec5551c36e9aa97deef5",
+    "entities": [
+      {
+        "tableName": "jobs",
+        "createSql": "CREATE TABLE IF NOT EXISTS `${TABLE_NAME}` (`id` INTEGER PRIMARY KEY AUTOINCREMENT NOT NULL, `createdUtc` TEXT NOT NULL, `profileId` TEXT NOT NULL, `outputTreeUri` TEXT NOT NULL, `damagePolicy` TEXT NOT NULL, `audioLanguage` TEXT NOT NULL, `conflictPolicy` TEXT NOT NULL, `namingTemplate` TEXT NOT NULL)",
+        "fields": [
+          {
+            "fieldPath": "id",
+            "columnName": "id",
+            "affinity": "INTEGER",
+            "notNull": true
+          },
+          {
+            "fieldPath": "createdUtc",
+            "columnName": "createdUtc",
+            "affinity": "TEXT",
+            "notNull": true
+          },
+          {
+            "fieldPath": "profileId",
+            "columnName": "profileId",
+            "affinity": "TEXT",
+            "notNull": true
+          },
+          {
+            "fieldPath": "outputTreeUri",
+            "columnName": "outputTreeUri",
+            "affinity": "TEXT",
+            "notNull": true
+          },
+          {
+            "fieldPath": "damagePolicy",
+            "columnName": "damagePolicy",
+            "affinity": "TEXT",
+            "notNull": true
+          },
+          {
+            "fieldPath": "audioLanguage",
+            "columnName": "audioLanguage",
+            "affinity": "TEXT",
+            "notNull": true
+          },
+          {
+            "fieldPath": "conflictPolicy",
+            "columnName": "conflictPolicy",
+            "affinity": "TEXT",
+            "notNull": true
+          },
+          {
+            "fieldPath": "namingTemplate",
+            "columnName": "namingTemplate",
+            "affinity": "TEXT",
+            "notNull": true
+          }
+        ],
+        "primaryKey": {
+          "autoGenerate": true,
+          "columnNames": [
+            "id"
+          ]
+        }
+      },
+      {
+        "tableName": "items",
+        "createSql": "CREATE TABLE IF NOT EXISTS `${TABLE_NAME}` (`id` INTEGER PRIMARY KEY AUTOINCREMENT NOT NULL, `jobId` INTEGER NOT NULL, `sourceUri` TEXT NOT NULL, `sourceName` TEXT NOT NULL, `durationUs` INTEGER NOT NULL, `fpSize` INTEGER NOT NULL, `fpModifiedMs` INTEGER NOT NULL, `fpHead` TEXT NOT NULL, `fpTail` TEXT NOT NULL, `audioStream` INTEGER, `audioReason` TEXT NOT NULL, `decoder` TEXT, `decoderReason` TEXT NOT NULL, `outputName` TEXT NOT NULL, `partUri` TEXT, `outputUri` TEXT, `state` TEXT NOT NULL, `reason` TEXT, `startedUtc` TEXT, `finishedUtc` TEXT, `cp_byteOffset` INTEGER, `cp_videoFrames` INTEGER, `cp_muxAudioSamples` INTEGER, `cp_lastVideoOffset` INTEGER, `cp_paddedAudio` INTEGER, `cp_repeatedVideo` INTEGER, `cp_originUs` INTEGER, `cp_decShift` INTEGER, `cp_decLastSlot` INTEGER, `cp_decLastPts` INTEGER, `cp_audioSamples` INTEGER, `cp_videoEnded` INTEGER, `cp_audioEnded` INTEGER, `cp_hardwareDecoder` TEXT, `cp_damageErrors` INTEGER, `cp_leadingErrors` INTEGER, `cp_corruptPictures` INTEGER, `cp_repeatedFrames` INTEGER, `cp_droppedPictures` INTEGER, `cp_discontinuities` INTEGER, FOREIGN KEY(`jobId`) REFERENCES `jobs`(`id`) ON UPDATE NO ACTION ON DELETE CASCADE )",
+        "fields": [
+          {
+            "fieldPath": "id",
+            "columnName": "id",
+            "affinity": "INTEGER",
+            "notNull": true
+          },
+          {
+            "fieldPath": "jobId",
+            "columnName": "jobId",
+            "affinity": "INTEGER",
+            "notNull": true
+          },
+          {
+            "fieldPath": "sourceUri",
+            "columnName": "sourceUri",
+            "affinity": "TEXT",
+            "notNull": true
+          },
+          {
+            "fieldPath": "sourceName",
+            "columnName": "sourceName",
+            "affinity": "TEXT",
+            "notNull": true
+          },
+          {
+            "fieldPath": "durationUs",
+            "columnName": "durationUs",
+            "affinity": "INTEGER",
+            "notNull": true
+          },
+          {
+            "fieldPath": "fpSize",
+            "columnName": "fpSize",
+            "affinity": "INTEGER",
+            "notNull": true
+          },
+          {
+            "fieldPath": "fpModifiedMs",
+            "columnName": "fpModifiedMs",
+            "affinity": "INTEGER",
+            "notNull": true
+          },
+          {
+            "fieldPath": "fpHead",
+            "columnName": "fpHead",
+            "affinity": "TEXT",
+            "notNull": true
+          },
+          {
+            "fieldPath": "fpTail",
+            "columnName": "fpTail",
+            "affinity": "TEXT",
+            "notNull": true
+          },
+          {
+            "fieldPath": "audioStream",
+            "columnName": "audioStream",
+            "affinity": "INTEGER"
+          },
+          {
+            "fieldPath": "audioReason",
+            "columnName": "audioReason",
+            "affinity": "TEXT",
+            "notNull": true
+          },
+          {
+            "fieldPath": "decoder",
+            "columnName": "decoder",
+            "affinity": "TEXT"
+          },
+          {
+            "fieldPath": "decoderReason",
+            "columnName": "decoderReason",
+            "affinity": "TEXT",
+            "notNull": true
+          },
+          {
+            "fieldPath": "outputName",
+            "columnName": "outputName",
+            "affinity": "TEXT",
+            "notNull": true
+          },
+          {
+            "fieldPath": "partUri",
+            "columnName": "partUri",
+            "affinity": "TEXT"
+          },
+          {
+            "fieldPath": "outputUri",
+            "columnName": "outputUri",
+            "affinity": "TEXT"
+          },
+          {
+            "fieldPath": "state",
+            "columnName": "state",
+            "affinity": "TEXT",
+            "notNull": true
+          },
+          {
+            "fieldPath": "reason",
+            "columnName": "reason",
+            "affinity": "TEXT"
+          },
+          {
+            "fieldPath": "startedUtc",
+            "columnName": "startedUtc",
+            "affinity": "TEXT"
+          },
+          {
+            "fieldPath": "finishedUtc",
+            "columnName": "finishedUtc",
+            "affinity": "TEXT"
+          },
+          {
+            "fieldPath": "checkpoint.byteOffset",
+            "columnName": "cp_byteOffset",
+            "affinity": "INTEGER"
+          },
+          {
+            "fieldPath": "checkpoint.videoFrames",
+            "columnName": "cp_videoFrames",
+            "affinity": "INTEGER"
+          },
+          {
+            "fieldPath": "checkpoint.muxAudioSamples",
+            "columnName": "cp_muxAudioSamples",
+            "affinity": "INTEGER"
+          },
+          {
+            "fieldPath": "checkpoint.lastVideoOffset",
+            "columnName": "cp_lastVideoOffset",
+            "affinity": "INTEGER"
+          },
+          {
+            "fieldPath": "checkpoint.paddedAudio",
+            "columnName": "cp_paddedAudio",
+            "affinity": "INTEGER"
+          },
+          {
+            "fieldPath": "checkpoint.repeatedVideo",
+            "columnName": "cp_repeatedVideo",
+            "affinity": "INTEGER"
+          },
+          {
+            "fieldPath": "checkpoint.originUs",
+            "columnName": "cp_originUs",
+            "affinity": "INTEGER"
+          },
+          {
+            "fieldPath": "checkpoint.decShift",
+            "columnName": "cp_decShift",
+            "affinity": "INTEGER"
+          },
+          {
+            "fieldPath": "checkpoint.decLastSlot",
+            "columnName": "cp_decLastSlot",
+            "affinity": "INTEGER"
+          },
+          {
+            "fieldPath": "checkpoint.decLastPts",
+            "columnName": "cp_decLastPts",
+            "affinity": "INTEGER"
+          },
+          {
+            "fieldPath": "checkpoint.audioSamples",
+            "columnName": "cp_audioSamples",
+            "affinity": "INTEGER"
+          },
+          {
+            "fieldPath": "checkpoint.videoEnded",
+            "columnName": "cp_videoEnded",
+            "affinity": "INTEGER"
+          },
+          {
+            "fieldPath": "checkpoint.audioEnded",
+            "columnName": "cp_audioEnded",
+            "affinity": "INTEGER"
+          },
+          {
+            "fieldPath": "checkpoint.hardwareDecoder",
+            "columnName": "cp_hardwareDecoder",
+            "affinity": "TEXT"
+          },
+          {
+            "fieldPath": "checkpoint.damageErrors",
+            "columnName": "cp_damageErrors",
+            "affinity": "INTEGER"
+          },
+          {
+            "fieldPath": "checkpoint.leadingErrors",
+            "columnName": "cp_leadingErrors",
+            "affinity": "INTEGER"
+          },
+          {
+            "fieldPath": "checkpoint.corruptPictures",
+            "columnName": "cp_corruptPictures",
+            "affinity": "INTEGER"
+          },
+          {
+            "fieldPath": "checkpoint.repeatedFrames",
+            "columnName": "cp_repeatedFrames",
+            "affinity": "INTEGER"
+          },
+          {
+            "fieldPath": "checkpoint.droppedPictures",
+            "columnName": "cp_droppedPictures",
+            "affinity": "INTEGER"
+          },
+          {
+            "fieldPath": "checkpoint.discontinuities",
+            "columnName": "cp_discontinuities",
+            "affinity": "INTEGER"
+          }
+        ],
+        "primaryKey": {
+          "autoGenerate": true,
+          "columnNames": [
+            "id"
+          ]
+        },
+        "indices": [
+          {
+            "name": "index_items_jobId",
+            "unique": false,
+            "columnNames": [
+              "jobId"
+            ],
+            "orders": [],
+            "createSql": "CREATE INDEX IF NOT EXISTS `index_items_jobId` ON `${TABLE_NAME}` (`jobId`)"
+          }
+        ],
+        "foreignKeys": [
+          {
+            "table": "jobs",
+            "onDelete": "CASCADE",
+            "onUpdate": "NO ACTION",
+            "columns": [
+              "jobId"
+            ],
+            "referencedColumns": [
+              "id"
+            ]
+          }
+        ]
+      },
+      {
+        "tableName": "runs",
+        "createSql": "CREATE TABLE IF NOT EXISTS `${TABLE_NAME}` (`id` INTEGER PRIMARY KEY AUTOINCREMENT NOT NULL, `itemId` INTEGER NOT NULL, `finishedUtc` TEXT NOT NULL, `codec` TEXT NOT NULL, `width` INTEGER NOT NULL, `height` INTEGER NOT NULL, `bits` INTEGER NOT NULL, `sourceFps` REAL, `durationUs` INTEGER NOT NULL, `decoder` TEXT NOT NULL, `hardware` INTEGER NOT NULL, `wallMs` INTEGER NOT NULL, `outputFrames` INTEGER NOT NULL, `outputBytes` INTEGER NOT NULL, `device` TEXT NOT NULL)",
+        "fields": [
+          {
+            "fieldPath": "id",
+            "columnName": "id",
+            "affinity": "INTEGER",
+            "notNull": true
+          },
+          {
+            "fieldPath": "itemId",
+            "columnName": "itemId",
+            "affinity": "INTEGER",
+            "notNull": true
+          },
+          {
+            "fieldPath": "finishedUtc",
+            "columnName": "finishedUtc",
+            "affinity": "TEXT",
+            "notNull": true
+          },
+          {
+            "fieldPath": "codec",
+            "columnName": "codec",
+            "affinity": "TEXT",
+            "notNull": true
+          },
+          {
+            "fieldPath": "width",
+            "columnName": "width",
+            "affinity": "INTEGER",
+            "notNull": true
+          },
+          {
+            "fieldPath": "height",
+            "columnName": "height",
+            "affinity": "INTEGER",
+            "notNull": true
+          },
+          {
+            "fieldPath": "bits",
+            "columnName": "bits",
+            "affinity": "INTEGER",
+            "notNull": true
+          },
+          {
+            "fieldPath": "sourceFps",
+            "columnName": "sourceFps",
+            "affinity": "REAL"
+          },
+          {
+            "fieldPath": "durationUs",
+            "columnName": "durationUs",
+            "affinity": "INTEGER",
+            "notNull": true
+          },
+          {
+            "fieldPath": "decoder",
+            "columnName": "decoder",
+            "affinity": "TEXT",
+            "notNull": true
+          },
+          {
+            "fieldPath": "hardware",
+            "columnName": "hardware",
+            "affinity": "INTEGER",
+            "notNull": true
+          },
+          {
+            "fieldPath": "wallMs",
+            "columnName": "wallMs",
+            "affinity": "INTEGER",
+            "notNull": true
+          },
+          {
+            "fieldPath": "outputFrames",
+            "columnName": "outputFrames",
+            "affinity": "INTEGER",
+            "notNull": true
+          },
+          {
+            "fieldPath": "outputBytes",
+            "columnName": "outputBytes",
+            "affinity": "INTEGER",
+            "notNull": true
+          },
+          {
+            "fieldPath": "device",
+            "columnName": "device",
+            "affinity": "TEXT",
+            "notNull": true
+          }
+        ],
+        "primaryKey": {
+          "autoGenerate": true,
+          "columnNames": [
+            "id"
+          ]
+        },
+        "indices": [
+          {
+            "name": "index_runs_itemId",
+            "unique": false,
+            "columnNames": [
+              "itemId"
+            ],
+            "orders": [],
+            "createSql": "CREATE INDEX IF NOT EXISTS `index_runs_itemId` ON `${TABLE_NAME}` (`itemId`)"
+          }
+        ]
+      }
+    ],
+    "setupQueries": [
+      "CREATE TABLE IF NOT EXISTS room_master_table (id INTEGER PRIMARY KEY,identity_hash TEXT)",
+      "INSERT OR REPLACE INTO room_master_table (id,identity_hash) VALUES(42, '7012ef9fdc92ec5551c36e9aa97deef5')"
+    ]
+  }
+}

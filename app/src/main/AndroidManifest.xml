@@ -1,11 +1,18 @@
 <?xml version="1.0" encoding="utf-8"?>
-<manifest xmlns:android="http://schemas.android.com/apk/res/android">
+<manifest xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:tools="http://schemas.android.com/tools">
 
-    <!-- The decode benchmark uses the system file picker, so no storage permission is
-         requested yet. All files access arrives with the batch converter (v0.2).
+    <!-- The bench and the Convert tab use the system pickers (persisted grants), so no storage
+         permission is requested yet. All files access arrives with the batch converter (v0.2).
          INTERNET, REQUEST_INSTALL_PACKAGES and POST_NOTIFICATIONS come from softfog core's
          manifest (in-app updater, D-065). -->
     <uses-feature android:glEsVersion="0x00020000" android:required="true" />
+
+    <!-- Conversions run as a foreground service (D-068): dataSync up to Android 14,
+         mediaProcessing (meant for media conversion) from Android 15. -->
+    <uses-permission android:name="android.permission.FOREGROUND_SERVICE" />
+    <uses-permission android:name="android.permission.FOREGROUND_SERVICE_DATA_SYNC" />
+    <uses-permission android:name="android.permission.FOREGROUND_SERVICE_MEDIA_PROCESSING" />
 
     <application
         android:name=".AmvcApp"
@@ -23,5 +30,14 @@
                 <category android:name="android.intent.category.LAUNCHER" />
             </intent-filter>
         </activity>
+        <!-- WorkManager's foreground service, with the types the conversion worker uses. -->
+        <service
+            android:name="androidx.work.impl.foreground.SystemForegroundService"
+            android:foregroundServiceType="dataSync|mediaProcessing"
+            tools:node="merge" />
+
+        <receiver
+            android:name=".convert.ConvertActionReceiver"
+            android:exported="false" />
     </application>
 </manifest>
