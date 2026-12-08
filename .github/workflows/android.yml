@@ -158,6 +158,16 @@ jobs:
             done
           } | tee -a "$GITHUB_STEP_SUMMARY"
 
+      # Room exports each database version's schema into app/schemas/ (migrations are written
+      # against them), so a schema change must be committed with the code that makes it.
+      - name: Room schema committed
+        run: |
+          changed=$(git status --porcelain -- app/schemas)
+          if [ -n "$changed" ]; then
+            echo "::warning::Room schema not committed: $changed"
+            for f in $(git ls-files --others --modified -- app/schemas); do echo "== $f"; base64 -w0 "$f"; echo; done
+          fi
+
       - name: Name and verify APKs
         id: apk
         run: |

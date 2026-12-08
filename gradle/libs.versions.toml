@@ -9,6 +9,10 @@ coroutines = "1.11.0"
 junit = "4.13.2"
 orgJson = "20260814"
 aboutLibraries = "15.3.0"
+# KSP is released independently of Kotlin since 2.3.0 (works with Kotlin 2.2 and later).
+ksp = "2.3.15"
+room = "2.8.5"
+work = "2.12.0"
 
 [libraries]
 androidx-core-ktx = { group = "androidx.core", name = "core-ktx", version.ref = "coreKtx" }
@@ -25,6 +29,9 @@ kotlinx-coroutines-android = { group = "org.jetbrains.kotlinx", name = "kotlinx-
 junit = { group = "junit", name = "junit", version.ref = "junit" }
 # Android ships org.json; unit tests on the JVM need the real classes instead of android.jar's stubs.
 org-json = { group = "org.json", name = "json", version.ref = "orgJson" }
+androidx-room-runtime = { group = "androidx.room", name = "room-runtime", version.ref = "room" }
+androidx-room-compiler = { group = "androidx.room", name = "room-compiler", version.ref = "room" }
+androidx-work-runtime = { group = "androidx.work", name = "work-runtime", version.ref = "work" }
 # softfog core from the composite build at softfog/ (no version: the submodule commit pins it).
 softfog-core = { module = "app.softfog:core" }
 
@@ -34,3 +41,5 @@ android-library = { id = "com.android.library", version.ref = "agp" }
 kotlin-compose = { id = "org.jetbrains.kotlin.plugin.compose", version.ref = "kotlin" }
 # Collects the Maven libraries for the licences screen (softfog core); same version as softfog's catalog.
 aboutlibraries-android = { id = "com.mikepenz.aboutlibraries.plugin.android", version.ref = "aboutLibraries" }
+ksp = { id = "com.google.devtools.ksp", version.ref = "ksp" }
+room = { id = "androidx.room", version.ref = "room" }

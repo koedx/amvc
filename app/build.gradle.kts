@@ -11,6 +11,8 @@ plugins {
     alias(libs.plugins.android.application)
     alias(libs.plugins.kotlin.compose)
     alias(libs.plugins.aboutlibraries.android)
+    alias(libs.plugins.ksp)
+    alias(libs.plugins.room)
 }
 
 // Version constants. APP_VERSION is semantic; REVISION_DATE is the ISO date of the
@@ -132,6 +134,11 @@ val docAssets = tasks.register<DocAssets>("docAssets") {
     changelog.set(rootProject.layout.projectDirectory.file("CHANGELOG.md"))
 }
 
+// Room's schema per database version, committed for migrations (spec/05-resume-state.md, Database).
+room {
+    schemaDirectory("$projectDir/schemas")
+}
+
 androidComponents {
     onVariants { variant ->
         variant.sources.assets?.addGeneratedSourceDirectory(docAssets, DocAssets::outputDir)
@@ -151,5 +158,8 @@ dependencies {
     implementation(libs.androidx.compose.ui.tooling.preview)
     implementation(libs.androidx.compose.material3)
     implementation(libs.kotlinx.coroutines.android)
+    implementation(libs.androidx.room.runtime)
+    ksp(libs.androidx.room.compiler)
+    implementation(libs.androidx.work.runtime)
     debugImplementation(libs.androidx.compose.ui.tooling)
 }
