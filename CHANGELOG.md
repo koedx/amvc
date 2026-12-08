@@ -8,6 +8,7 @@ starts with its highlights; changes land in Unreleased with the commit that make
 ## [Unreleased]
 
 ### Highlights
+- Updates: after allowing installs, tap Continue to finish the update, even if Android closed amvc meanwhile
 - Convert tab: pick a video and an output folder, check, Start; Pause, Resume and Cancel at any time without losing work
 - Conversions keep going in the background and pick up where they stopped after a crash, a reboot or an update
 
@@ -17,7 +18,7 @@ starts with its highlights; changes land in Unreleased with the commit that make
 - An update waits until a running conversion has paused, and the conversion continues afterwards.
 
 ### Changed
-- softfog core 0.5.0: an update can no longer hang (getting ready gives up after 30 seconds; while Android's confirmation is awaited it can be reopened or cancelled); the update card and notifications show how much a delta update saves; About no longer links to the source repository.
+- softfog core 0.6.0: after allowing installs in Android's setting, one tap continues the update, even if Android closed the app meanwhile; leftover files of an unfinished update are removed at startup; an update can no longer hang (getting ready gives up after 30 seconds; while Android's confirmation is awaited it can be reopened or cancelled); the update card and notifications show how much a delta update saves; About no longer links to the source repository.
 - Gaps in a source's timestamps up to 30 s are now filled the same way for picture and sound (the picture used to stop filling after 10 s, which would have put sound out of sync after a longer gap) (D-068).
 
 ## [0.0.10] - 2026-12-07

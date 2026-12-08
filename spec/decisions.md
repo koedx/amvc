@@ -347,3 +347,8 @@ Supersedes: the frame-rate conversion's repeat cap (`FrameDecimator.MAX_REPEAT`)
 What: amvc moves to softfog core 0.5.0 (from 0.2.0) and stays current from now on: the submodule follows softfog's `release` branch (`branch = release` in `.gitmodules`) and Dependabot's `gitsubmodule` updates (daily) open a PR for each new core version, merged by hand with a CHANGELOG line. No code change was needed for 0.3.0 to 0.5.0; amvc doesn't pass `SoftFogConfig.log` (it has no diagnostics log yet).
 Why: amvc was three core versions behind and lacked D-009's fixes, found while tracing an in-app update that didn't finish (2026-12-08). Accepted recommendation (lgtm): softfog D-010.
 Supersedes: nothing.
+
+## D-070 · 2026-12-08
+What: amvc moves to softfog core 0.6.0 (softfog D-011): one-tap continue of an update after the install permission is granted, leftover install sessions abandoned at startup. No code change. Moved by hand rather than through Dependabot's PR so the tablet can test it today.
+Why: The in-app update on the tablet closed the app when the user allowed installs and never finished (2026-12-08).
+Supersedes: nothing.
