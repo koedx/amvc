@@ -6,5 +6,9 @@ updates:
     directory: /
     schedule:
       interval: daily
+    # No waiting period: softfog is first-party, so the default 3-day cooldown (which guards
+    # against compromised third-party publishes) would only delay core fixes.
+    cooldown:
+      default-days: 0
     commit-message:
       prefix: "softfog core"
