@@ -233,7 +233,7 @@ jobs:
             dist/${{ steps.apk.outputs.name_v7a }}
 
       - name: Publish dev pre-release
-        if: github.event_name == 'push' && github.ref == 'refs/heads/main' && env.AMVC_KEYSTORE_PATH != ''
+        if: (github.event_name == 'push' || github.event_name == 'workflow_dispatch') && github.ref == 'refs/heads/main' && env.AMVC_KEYSTORE_PATH != ''
         env:
           GH_TOKEN: ${{ github.token }}
           KEEP_DEV: "5"

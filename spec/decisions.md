@@ -352,3 +352,8 @@ Supersedes: nothing.
 What: amvc moves to softfog core 0.6.0 (softfog D-011): one-tap continue of an update after the install permission is granted, leftover install sessions abandoned at startup. No code change. Moved by hand rather than through Dependabot's PR so the tablet can test it today.
 Why: The in-app update on the tablet closed the app when the user allowed installs and never finished (2026-12-08).
 Supersedes: nothing.
+
+## D-071 · 2026-12-09
+What: A manual run of the Android workflow (`gh workflow run android.yml`) on `main` publishes a dev release like a push does.
+Why: A manual run built the APK but published nothing, so a test that needed a newer build to update to had none (2026-12-09).
+Supersedes: publishing on push only.
