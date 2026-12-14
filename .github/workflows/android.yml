@@ -252,7 +252,7 @@ jobs:
           fi
           echo "Notes: commits since ${prev:-no earlier dev build}"
           notes=$(python3 softfog/tools/release_notes.py dev --changelog CHANGELOG.md --version "${{ steps.apk.outputs.version }}" <<< "$commits")
-          notes+=$'\n'"Development build of ${GITHUB_SHA::7} (v${{ steps.apk.outputs.version }}), workflow run ${GITHUB_RUN_NUMBER}. Install or update with: apkdelta amvc"$'\n\n'"amvc is MIT licensed. It contains FFmpeg ${FFMPEG_VERSION} (LGPL 2.1 or later) and dav1d ${DAV1D_VERSION} (BSD 2-Clause), linked statically; license texts and source locations are in the APK under assets/licenses/ and in this repository."
+          notes+=$'\n'"Development build of ${GITHUB_SHA::7} (v${{ steps.apk.outputs.version }}), workflow run ${GITHUB_RUN_NUMBER}. Install or update with: apd update amvc"$'\n\n'"amvc is MIT licensed. It contains FFmpeg ${FFMPEG_VERSION} (LGPL 2.1 or later) and dav1d ${DAV1D_VERSION} (BSD 2-Clause), linked statically; license texts and source locations are in the APK under assets/licenses/ and in this repository."
           printf '%s\n' "$notes"
           files=("dist/${{ steps.apk.outputs.name }}" "dist/${{ steps.apk.outputs.name_v7a }}" dist/amvc-encode-check-armeabi-v7a.tar.xz)
           if gh release view "$tag" >/dev/null 2>&1; then

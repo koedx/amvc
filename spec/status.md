@@ -37,7 +37,7 @@ Spec version 0.10.1 · Revision date 2026-12-08. The app is a decode benchmark o
 - v0.0.10's What's new: the update card shows the next build's highlights and commit, ⓘ opens the notes of every build since the installed one, links in them open, and About shows What's new in 0.0.10 (unreleased) and the full changelog. Test: update to the first 0.0.10 build in the app, then to the next one.
 - The busy rule holds: an update started during a bench run stops with "a benchmark is running", and Run is disabled while an update installs.
 - `release.yml` promotes a dev build to a stable `v*` release, and its fallback dispatch builds the tag (no stable release exists yet).
-- The per-run `dev-*` pre-releases (D-062) install as deltas with `apkdelta amvc`, and CI's pruning keeps 5. The first one (`dev-d897d50-run29`, 2026-12-04) was a full download: apkdelta found nothing reusable in the v0.0.7 installed from the old rolling `dev` release. Test: the next build.
+- The per-run `dev-*` pre-releases (D-062) install as deltas with `apd update amvc`, and CI's pruning keeps 5. The first one (`dev-d897d50-run29`, 2026-12-04) was a full download: apkdelta found nothing reusable in the v0.0.7 installed from the old rolling `dev` release. Test: the next build.
 - The tablet's system file picker opens at the location passed (`DocumentsContract.EXTRA_INITIAL_URI`) for both bench pickers (D-059).
 
 ## Open questions
