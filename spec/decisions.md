@@ -357,3 +357,8 @@ Supersedes: nothing.
 What: A manual run of the Android workflow (`gh workflow run android.yml`) on `main` publishes a dev release like a push does.
 Why: A manual run built the APK but published nothing, so a test that needed a newer build to update to had none (2026-12-09).
 Supersedes: publishing on push only.
+
+## D-072 · 2026-12-24
+What: `android.yml` gets a `patches` job that adds bsdiff update patches from the 4 older dev builds to each new dev release, through koedx/apkdelta's reusable workflow. armeabi-v7a APK only; the job never has the signing key. The install command is corrected everywhere to `apd upgrade amvc`.
+Why: Approved by the user (lgtm, 2026-12-24). A patch from the previous build is 0.03 MB where the range delta is 3.0 MB and the APK 9.8 MB (run 46 → run 49). `apd update` was renamed `apd upgrade` in apd 0.7.0, so the old command no longer works.
+Supersedes: range deltas as the only way to update by apd (they remain the fallback).
