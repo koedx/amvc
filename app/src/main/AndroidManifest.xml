@@ -4,8 +4,8 @@
 
     <!-- The bench and the Convert tab use the system pickers (persisted grants), so no storage
          permission is requested yet. All files access arrives with the batch converter (v0.2).
-         INTERNET, REQUEST_INSTALL_PACKAGES and POST_NOTIFICATIONS come from softfog core's
-         manifest (in-app updater, D-065). -->
+         INTERNET, REQUEST_INSTALL_PACKAGES, POST_NOTIFICATIONS and SYSTEM_ALERT_WINDOW come
+         from softfog core's manifest (in-app updater; spec/09-build-signing.md). -->
     <uses-feature android:glEsVersion="0x00020000" android:required="true" />
 
     <!-- Conversions run as a foreground service (D-068): dataSync up to Android 14,

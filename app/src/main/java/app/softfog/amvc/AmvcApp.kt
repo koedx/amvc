@@ -3,7 +3,6 @@ package app.softfog.amvc
 import android.app.Application
 import app.softfog.core.ApkVariant
 import app.softfog.core.AppLicense
-import app.softfog.core.AppVersion
 import app.softfog.core.NativeLib
 import app.softfog.core.SoftFog
 import app.softfog.core.SoftFogConfig
@@ -39,7 +38,7 @@ class AmvcApp : Application() {
             SoftFogConfig(
                 appName = "amvc",
                 icon = R.drawable.ic_launcher_foreground,
-                version = AppVersion(AppInfo.APP_VERSION, AppInfo.REVISION_DATE, run = BuildConfig.BUILD_RUN, commit = BuildConfig.COMMIT),
+                version = AppInfo.VERSION,
                 repo = "koedx/amvc",
                 // The tablet runs the armeabi-v7a split; every other device the universal APK.
                 apks = listOf(

@@ -1,7 +1,7 @@
 # amvc — project instructions
 
-Principles and invariants only. Details live in `spec/`: read `spec/00-index.md` first, then
-`spec/status.md`.
+Principles and invariants only. Details live in `spec/`: read `spec/00-index.md` first, then the open items in
+`spec/pending/` and `spec/status.md`. Decisions are in `spec/decisions/`; `spec/decisions.md` is the closed log.
 
 ## Global rules
 The user's global workflow is canonical in koedx/dotfiles `docs/workflow/` and applies here. If

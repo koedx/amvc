@@ -75,7 +75,7 @@ class PlanRunner(
         stop.set(false)
         val resolver = context.contentResolver
         val clips = withContext(Dispatchers.IO) { listClips(tree) }
-        val results = PlanResults(plan.name, "${AppInfo.APP_VERSION} (${AppInfo.REVISION_DATE})", deviceLine(), utc())
+        val results = PlanResults(plan.name, AppInfo.HUD, deviceLine(), utc())
         var resultsUri: Uri? = null
         var writeError: String? = null
         withContext(Dispatchers.IO) {

@@ -18,6 +18,7 @@ starts with its highlights; changes land in Unreleased with the commit that make
 - An update waits until a running conversion has paused, and the conversion continues afterwards.
 
 ### Changed
+- softfog core 0.9.0: the version line on the main screens shows the build number; after an update amvc tries to reopen by itself; updates can install without Android's confirmation when Shizuku is running (switch on the update card); an update installed over adb pauses a running conversion first.
 - softfog core 0.6.0: after allowing installs in Android's setting, one tap continues the update, even if Android closed the app meanwhile; leftover files of an unfinished update are removed at startup; an update can no longer hang (getting ready gives up after 30 seconds; while Android's confirmation is awaited it can be reopened or cancelled); the update card and notifications show how much a delta update saves; About no longer links to the source repository.
 - Gaps in a source's timestamps up to 30 s are now filled the same way for picture and sound (the picture used to stop filling after 10 s, which would have put sound out of sync after a longer gap) (D-068).
 

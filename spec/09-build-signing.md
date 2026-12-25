@@ -44,7 +44,7 @@
 ## Permissions
 - All files access (`MANAGE_EXTERNAL_STORAGE`), for scanning whole folders and mirroring trees. The app is sideloaded, so Play Store policy does not apply.
 - Foreground service for long conversions, notifications.
-- From softfog core's manifest (in-app updater, D-065): `INTERNET` (release checks and the update download only), `REQUEST_INSTALL_PACKAGES` (Android asks the user once), `POST_NOTIFICATIONS` (update progress and "updated"; asked at the first install on Android 13+).
+- From softfog core's manifest (in-app updater, D-065): `INTERNET` (release checks and the update download only), `REQUEST_INSTALL_PACKAGES` (Android asks the user once), `POST_NOTIFICATIONS` (update progress and "updated"; asked at the first install on Android 13+), `SYSTEM_ALERT_WINDOW` (Display over other apps: only if the user allows it, so that amvc can reopen after an update), and access to Shizuku for optional silent installs.
 
 ## Licensing
 - FFmpeg is built under the LGPL 2.1 or later, with no GPL or nonfree parts (`build.sh` fails otherwise), and linked statically into `libamvc.so`. dav1d is BSD-2-Clause.
@@ -52,4 +52,4 @@
 - Each APK carries `assets/licenses/`: FFmpeg's LGPL 2.1 text and `LICENSE.md`, dav1d's BSD-2-Clause text, and `NOTICE.txt` naming both versions, their source tarballs and how to relink (amvc's MIT source with the build scripts; the MIT terms allow the modification and reverse engineering the LGPL requires). Each release's notes name both libraries too. The licences screen (About → Open-source licences) shows these files and amvc's own `LICENSE`, which the build copies into the APK's assets as `licenses/amvc-LICENSE.txt`.
 
 ## Versioning
-`APP_VERSION` (semantic) and `REVISION_DATE` (ISO date) are separate constants, shown together in the HUD.
+`APP_VERSION` (semantic) and `REVISION_DATE` (ISO date) are separate constants, shown together with the CI run in the HUD: SoftFog Core's version line, `v0.0.11 (52) · 2026-12-25`, or `(local)` for a local build, under the title of each main screen.

@@ -1,6 +1,8 @@
 # Decision log
 
-Append-only. Each entry: what, why, what it supersedes. Entries are never edited afterwards; a later entry supersedes an earlier one.
+Closed at D-072. Newer decisions are one file each in `decisions/`; the numbers here stay valid citations.
+
+Each entry: what, why, what it supersedes. Entries are never edited afterwards; a later decision supersedes an earlier one.
 
 ## D-001 · 2026-11-19
 What: Build a native Android AMV converter app, optimized for the Keefe Score 7T tablet, adapting to other hosts.

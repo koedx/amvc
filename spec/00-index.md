@@ -1,10 +1,6 @@
 # amvc — spec index
 
-Spec version: 0.10.3 · Revision date: 2026-12-24
-
-Note: the app tracks `APP_VERSION` (semantic) and `REVISION_DATE` (ISO date) as two separate constants and shows both together in the HUD. The line above is the spec's own version, not the app's.
-
-Each topic file states the **current design only** and is edited in place. History lives in `decisions.md` (append-only). Anything not yet confirmed is marked UNVERIFIED where stated and listed in `status.md`.
+Each topic file states the **current design only** and is edited in place. The spec has no version of its own; a state is named by its commit. Anything not yet confirmed is marked UNVERIFIED where stated and has an item in `pending/` (older ones are still listed in `status.md`).
 
 | File | Topic |
 |---|---|
@@ -20,8 +16,10 @@ Each topic file states the **current design only** and is edited in place. Histo
 | `10-size-quality.md` | Why there is no quality slider; size model and size levers |
 | `11-profiles-tuning.md` | Output profiles and engine tuning as editable data; import and export |
 | `12-test-media.md` | Input test clips: what each checks, how they are built and used |
-| `decisions.md` | Append-only dated decision log |
-| `status.md` | UNVERIFIED claims and open questions |
+| `decisions/` | Decisions, one file each, never edited afterwards |
+| `decisions.md` | Closed log, D-001 to D-072 |
+| `pending/` | Open items, one file each, deleted when closed |
+| `status.md` | UNVERIFIED claims and open questions from before `pending/`; each moves there when next touched |
 
 ## Phases
 - v0.0.x: decode benchmark, Termux baseline, calibration clips, input test clips (current)
