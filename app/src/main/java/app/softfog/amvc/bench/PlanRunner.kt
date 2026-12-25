@@ -8,12 +8,15 @@ import android.os.SystemClock
 import android.provider.DocumentsContract
 import android.util.Log
 import app.softfog.amvc.AppInfo
+import app.softfog.amvc.convert.SafFiles
 import app.softfog.amvc.engine.bench.AudioPick
 import app.softfog.amvc.engine.bench.BenchConfig
 import app.softfog.amvc.engine.bench.BenchMode
 import app.softfog.amvc.engine.bench.BenchPlan
 import app.softfog.amvc.engine.bench.BenchProgress
 import app.softfog.amvc.engine.bench.ClipMatcher
+import app.softfog.amvc.engine.bench.ConvertBench
+import app.softfog.amvc.engine.bench.ConvertConfig
 import app.softfog.amvc.engine.bench.DecodeBench
 import app.softfog.amvc.engine.bench.DecoderPick
 import app.softfog.amvc.engine.bench.PlanResults
@@ -24,6 +27,7 @@ import app.softfog.amvc.engine.media.MediaProbe
 import app.softfog.amvc.engine.media.SourceProbe
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.async
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.withContext
@@ -50,16 +54,23 @@ data class PlanStatus(
  * results file after every run. Never asks anything mid-run: a missing clip, an unusable
  * decoder or a failed run is recorded and the plan goes on. A run that stops giving progress is
  * asked to stop; if it still does not return, the plan ends (the decode thread cannot be killed).
+ * Convert runs write their files into a new folder beside the clips.
  */
 class PlanRunner(
     private val context: Context,
     private val bench: DecodeBench,
 ) {
     private val stop = AtomicBoolean(false)
+    private val convertBench = ConvertBench(context)
 
     fun requestStop() {
         stop.set(true)
+        stopRun()
+    }
+
+    private fun stopRun() {
         bench.requestStop()
+        convertBench.requestStop()
     }
 
     class Outcome(val json: String, val resultsUri: Uri?, val writeError: String?)
@@ -78,11 +89,12 @@ class PlanRunner(
         val results = PlanResults(plan.name, AppInfo.HUD, deviceLine(), utc())
         var resultsUri: Uri? = null
         var writeError: String? = null
+        val folder = SafFiles.folderDocUri(tree)
+        // A new name every time: earlier results are never overwritten.
+        val stamp = DateTimeFormatter.ofPattern("yyyyMMdd'T'HHmmss'Z'").withZone(ZoneOffset.UTC).format(Instant.now())
+        val outputs = Outputs(folder, "converted-${plan.name}-$stamp")
         withContext(Dispatchers.IO) {
             runCatching {
-                val folder = DocumentsContract.buildDocumentUriUsingTree(tree, DocumentsContract.getTreeDocumentId(tree))
-                // A new name every time: earlier results are never overwritten.
-                val stamp = DateTimeFormatter.ofPattern("yyyyMMdd'T'HHmmss'Z'").withZone(ZoneOffset.UTC).format(Instant.now())
                 resultsUri = DocumentsContract.createDocument(resolver, folder, "application/json", "bench-${plan.name}-$stamp.json")
                     ?: error("the folder refused a new file")
             }.onFailure { writeError = "Results file not created (${it.message}); use Copy." }
@@ -142,14 +154,17 @@ class PlanRunner(
                 continue
             }
             config as Prep.Ready
+            val converting = run.settings.mode == BenchMode.CONVERT
             val lastProgress = AtomicLong(SystemClock.elapsedRealtime())
             onProgress(null)
             val job = scope.async {
                 runCatching {
-                    bench.run(config.config) { p ->
+                    val progress = { p: BenchProgress ->
                         lastProgress.set(SystemClock.elapsedRealtime())
                         onProgress(p)
                     }
+                    if (converting) convert(run, config.config, outputs, progress)
+                    else Ran(bench.run(config.config, progress).lines, null)
                 }
             }
             var stallStopAt = 0L
@@ -159,7 +174,7 @@ class PlanRunner(
                 val now = SystemClock.elapsedRealtime()
                 if (stallStopAt == 0L && now - lastProgress.get() > run.settings.stallMs) {
                     Log.w(TAG, "${run.id}: no progress for ${run.settings.stallMs / 1000} s, stopping it")
-                    bench.requestStop()
+                    stopRun()
                     stallStopAt = now
                 }
                 if (stallStopAt != 0L && now - stallStopAt > STOP_GRACE_MS) { hung = true; break }
@@ -179,8 +194,8 @@ class PlanRunner(
                         config.decoderNote,
                         if (stallStopAt != 0L) "plan     stopped after ${run.settings.stallMs / 1000} s without progress" else null,
                     )
-                    results.entries += PlanResults.Entry(run, if (stallStopAt != 0L) "error" else "ok", path,
-                        if (stallStopAt != 0L) "stalled" else null, started, waited, lines)
+                    val problem = if (stallStopAt != 0L) "stalled" else r.problem
+                    results.entries += PlanResults.Entry(run, if (problem != null) "error" else "ok", path, problem, started, waited, lines)
                 },
                 onFailure = { e ->
                     results.entries += PlanResults.Entry(run, "error", path, e.message ?: e::class.simpleName, started, waited, emptyList())
@@ -191,6 +206,47 @@ class PlanRunner(
         }
         val json = save(finalStatus, utc())
         return Outcome(json, resultsUri, writeError)
+    }
+
+    private class Ran(val lines: List<String>, val problem: String?)
+
+    /** The files of a plan's convert runs, in a folder made when the first one starts. */
+    private inner class Outputs(private val parent: Uri, private val name: String) {
+        private var folder: Uri? = null
+        private val taken = mutableSetOf<String>()
+        /** Finished files by run id, for later runs to compare with. */
+        val byRun = mutableMapOf<String, Uri>()
+
+        fun create(file: String): Uri {
+            val resolver = context.contentResolver
+            val dir = folder ?: (DocumentsContract.createDocument(resolver, parent, DocumentsContract.Document.MIME_TYPE_DIR, name)
+                ?: error("the clips folder refused a new folder")).also { folder = it }
+            return SafFiles.createOutput(resolver, dir, file, taken).also { taken += file }
+        }
+    }
+
+    /** One convert run: its file is kept only when it is finished and the plan keeps it. */
+    private suspend fun convert(run: PlanRun, config: BenchConfig, outputs: Outputs, onProgress: (BenchProgress) -> Unit): Ran {
+        val resolver = context.contentResolver
+        val name = if (run.keep) SafFiles.outputName(config.source.displayName) else "${run.id}.amv"
+        val file = withContext(Dispatchers.IO) { outputs.create(name) }
+        var kept = false
+        try {
+            val r = convertBench.run(
+                ConvertConfig(config, run.interrupt, file, run.compare?.let(outputs.byRun::get), run.compare), onProgress)
+            var lines = r.lines
+            if (r.finished && run.keep) {
+                kept = true
+                val renamed = withContext(Dispatchers.IO) {
+                    if (SafFiles.canRename(resolver, file)) DocumentsContract.renameDocument(resolver, file, name) ?: file else null
+                }
+                outputs.byRun[run.id] = renamed ?: file
+                lines = lines + ("file     $name" + if (renamed == null) " (written directly: this folder can't rename files)" else "")
+            }
+            return Ran(lines, r.problem)
+        } finally {
+            if (!kept) withContext(NonCancellable + Dispatchers.IO) { runCatching { DocumentsContract.deleteDocument(resolver, file) } }
+        }
     }
 
     private sealed interface Prep {

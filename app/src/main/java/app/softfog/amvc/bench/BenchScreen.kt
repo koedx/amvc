@@ -298,7 +298,7 @@ private fun SettingsCard(state: BenchUiState, vm: BenchViewModel) {
             Text("Settings", style = MaterialTheme.typography.titleMedium)
 
             Label("Pipeline")
-            Dropdown(BenchMode.entries, state.mode, { it.label }, vm::selectMode, !state.busy)
+            Dropdown(BenchMode.entries - BenchMode.CONVERT, state.mode, { it.label }, vm::selectMode, !state.busy)
             Hint(
                 when (state.mode) {
                     BenchMode.GPU -> "Android's extractor; the decoder draws onto the GPU, which shrinks the picture. For comparison only."
@@ -306,6 +306,7 @@ private fun SettingsCard(state: BenchUiState, vm: BenchViewModel) {
                     BenchMode.NATIVE -> "The converter's path: FFmpeg reads the file, the chosen decoder decodes, the native downscale reads the frames in place."
                     BenchMode.NATIVE_ENCODE -> "As Native, then the AMV encoder: the whole video path except writing the file."
                     BenchMode.AUDIO -> "The converter's audio: decode, downmix to mono, resample to 22050 Hz, limiter."
+                    BenchMode.CONVERT -> "The whole job, writing an AMV file. Bench plans only."
                 },
             )
 

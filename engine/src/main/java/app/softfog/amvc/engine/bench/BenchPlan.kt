@@ -40,6 +40,21 @@ data class BenchPlan(
                 val id = r.optString("id", "").ifBlank { "r%02d".format(i + 1) }
                 val repeat = r.optInt("repeat", 1)
                 if (repeat !in 1..10) throw PlanException("$where: repeat must be 1 to 10")
+                val convert = settings.mode == BenchMode.CONVERT
+                if (convert && settings.limitMs != null) throw PlanException("$where: convert runs the whole file (limit_s \"whole\")")
+                val interrupt = r.optJSONArray("interrupt")?.let { a ->
+                    if (!convert) throw PlanException("$where: interrupt needs mode convert")
+                    List(a.length()) { k ->
+                        Interruption.parse(a.optString(k))
+                            ?: throw PlanException("$where: interrupt \"${a.optString(k)}\" must be like \"crash@0.3\" or \"pause@0.5\"")
+                    }
+                } ?: emptyList()
+                val compare = r.optString("compare", "").ifBlank { null }?.also { c ->
+                    if (!convert) throw PlanException("$where: compare needs mode convert")
+                    if (list.none { it.id == c && it.settings.mode == BenchMode.CONVERT }) {
+                        throw PlanException("$where: compare \"$c\" is not an earlier convert run")
+                    }
+                }
                 for (n in 1..repeat) {
                     list += PlanRun(
                         id = if (repeat == 1) id else "$id.$n",
@@ -50,6 +65,9 @@ data class BenchPlan(
                                 ?: throw PlanException("$where: unknown expect \"$e\" (${Expectation.entries.joinToString { it.key }})")
                         },
                         note = r.optString("note", "").ifBlank { null },
+                        interrupt = interrupt,
+                        compare = compare,
+                        keep = r.optBoolean("keep", true),
                     )
                 }
             }
@@ -69,6 +87,12 @@ data class PlanRun(
     val settings: Settings,
     val expect: Expectation?,
     val note: String?,
+    /** Convert runs: planned interruptions, each followed by a resume. */
+    val interrupt: List<Interruption> = emptyList(),
+    /** Convert runs: id of the earlier run whose output this one must match. */
+    val compare: String? = null,
+    /** Convert runs: keep the output file after the run. */
+    val keep: Boolean = true,
 )
 
 /** Something a run should show; the results file says whether it did. */
@@ -78,6 +102,15 @@ enum class Expectation(val key: String) {
 
     /** No hand-over to software. */
     NO_FALLBACK("no_fallback"),
+
+    /** A conversion finishes without warnings. */
+    CLEAN("clean"),
+
+    /** A conversion finishes with warnings (a damaged source). */
+    WARNINGS("warnings"),
+
+    /** The source is refused: no video, or it cannot be opened. */
+    REFUSED("refused"),
 }
 
 /** How the decoder is chosen for a run. */
@@ -169,6 +202,7 @@ data class Settings(
             "native" to BenchMode.NATIVE,
             "native_encode" to BenchMode.NATIVE_ENCODE,
             "audio" to BenchMode.AUDIO,
+            "convert" to BenchMode.CONVERT,
             "gpu" to BenchMode.GPU,
             "cpu_copy" to BenchMode.CPU_COPY,
         )
@@ -258,11 +292,16 @@ class PlanResults(
         /** Whether the run showed what the plan expected; null when it expected nothing. */
         val expectMet: Boolean?
             get() = run.expect?.let { e ->
+                // Refused before running: a file was found, and there is no report.
+                if (e == Expectation.REFUSED) return status != "ok" && file != null && report.isEmpty()
                 if (status != "ok") return false
                 val fellBack = report.any { it.startsWith("fallback ") }
                 when (e) {
                     Expectation.FALLBACK -> fellBack
                     Expectation.NO_FALLBACK -> !fellBack
+                    Expectation.CLEAN -> "ended    done" in report
+                    Expectation.WARNINGS -> "ended    done with warnings" in report
+                    Expectation.REFUSED -> false
                 }
             }
 
@@ -270,12 +309,14 @@ class PlanResults(
             fun field(prefix: String) = report.firstOrNull { it.startsWith(prefix) }?.removePrefix(prefix)?.trim()
             val parts = mutableListOf(run.id, file ?: run.clip, run.settings.modeKey)
             if (status != "ok") parts += "$status: ${reason ?: "-"}"
-            else {
+            if (status == "ok" || run.settings.mode == BenchMode.CONVERT) {
                 field("decoder ")?.let { parts += it }
                 field("fallback ")?.let { parts += "fallback: $it" }
                 field("ended ")?.let { parts += "ended $it" }
                 field("output ")?.let { parts += it }
                 field("level ")?.let { parts += it }
+                field("stops ")?.let { parts += it }
+                field("compare ")?.let { parts += it }
                 field("memory ")?.let { parts += it }
             }
             expectMet?.let { parts += "expect ${run.expect!!.key}: ${if (it) "met" else "NOT MET"}" }
@@ -312,6 +353,8 @@ class PlanResults(
                 put("waited_cool_s", e.waitedCoolMs / 1000)
                 e.run.expect?.let { put("expect", it.key); put("expect_met", e.expectMet) }
                 e.run.note?.let { put("note", it) }
+                if (e.run.interrupt.isNotEmpty()) put("interrupt", JSONArray(e.run.interrupt.map { it.toString() }))
+                e.run.compare?.let { put("compare", it) }
                 put("report", JSONArray(e.report))
             }
         }))

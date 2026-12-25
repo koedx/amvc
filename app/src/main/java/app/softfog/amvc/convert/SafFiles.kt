@@ -7,7 +7,8 @@ import android.provider.DocumentsContract.Document
 
 /** Storage Access Framework helpers for the output folder (a tree URI) and the source. */
 object SafFiles {
-    private fun folderDocUri(tree: Uri): Uri =
+    /** The picked folder itself, as a document. */
+    fun folderDocUri(tree: Uri): Uri =
         DocumentsContract.buildDocumentUriUsingTree(tree, DocumentsContract.getTreeDocumentId(tree))
 
     /** Display names in the output folder (not recursive). */
@@ -29,10 +30,28 @@ object SafFiles {
         return null
     }
 
-    /** Creates an empty file; the provider may change the name if it is taken. */
-    fun create(resolver: ContentResolver, tree: Uri, name: String): Uri =
-        DocumentsContract.createDocument(resolver, folderDocUri(tree), "application/octet-stream", name)
+    /** Creates an empty file in [folder] (a document); the provider may change the name if it is taken. */
+    private fun create(resolver: ContentResolver, folder: Uri, name: String): Uri =
+        DocumentsContract.createDocument(resolver, folder, "application/octet-stream", name)
             ?: error("could not create $name in the output folder")
+
+    /**
+     * Creates the file a conversion writes: `name.part`, renamed when it is finished. Where the
+     * provider can't rename (Termux's can't), it is created under its final name at once, or the
+     * first free one after it (spec/05-resume-state.md, Approach).
+     */
+    fun createOutput(resolver: ContentResolver, folder: Uri, name: String, taken: Set<String>): Uri {
+        val part = create(resolver, folder, "$name.part")
+        if (canRename(resolver, part)) return part
+        DocumentsContract.deleteDocument(resolver, part)
+        return create(resolver, folder, numbered(name, taken))
+    }
+
+    /** Whether the document's provider says it can be renamed; renaming throws where it can't. */
+    fun canRename(resolver: ContentResolver, uri: Uri): Boolean =
+        resolver.query(uri, arrayOf(Document.COLUMN_FLAGS), null, null, null)?.use { c ->
+            c.moveToFirst() && c.getInt(0) and Document.FLAG_SUPPORTS_RENAME != 0
+        } ?: false
 
     /** "[AMV] ep.amv", then "[AMV] ep (1).amv", … : the first name not in [taken]. */
     fun numbered(name: String, taken: Set<String>): String {

@@ -95,7 +95,7 @@ class ConvertWorker(context: Context, params: WorkerParameters) : Worker(context
         val audio = item.audioStream?.let { idx -> info.streams.firstOrNull { it.index == idx } }
 
         if (item.partUri == null) {
-            val part = SafFiles.create(resolver, tree, item.outputName + ".part")
+            val part = SafFiles.createOutput(resolver, SafFiles.folderDocUri(tree), item.outputName, SafFiles.names(resolver, tree))
             item = save(item.copy(partUri = part.toString(), checkpoint = null))
         }
         val partUri = Uri.parse(item.partUri)
@@ -169,13 +169,7 @@ class ConvertWorker(context: Context, params: WorkerParameters) : Worker(context
                 attention(item.copy(partUri = null, checkpoint = null), outcome.reason)
             }
             is JobOutcome.Finished -> {
-                val taken = SafFiles.names(resolver, tree)
-                var name = item.outputName
-                if (name in taken) {
-                    if (conflict == "OVERWRITE") SafFiles.find(resolver, tree, name)?.let { DocumentsContract.deleteDocument(resolver, it) }
-                    else name = SafFiles.numbered(name, taken)
-                }
-                val out = DocumentsContract.renameDocument(resolver, partUri, name) ?: partUri
+                val out = finishedFile(tree, partUri, item.outputName, conflict == "OVERWRITE")
                 val c = outcome.counters
                 val summary = buildString {
                     append(if (outcome.warnings) "done with warnings" else "done")
@@ -198,6 +192,21 @@ class ConvertWorker(context: Context, params: WorkerParameters) : Worker(context
             }
         }
         return Result.success()
+    }
+
+    /** Gives the finished file its final name under the no-clobber rules; returns it. */
+    private fun finishedFile(tree: Uri, part: Uri, wanted: String, overwrite: Boolean): Uri {
+        val taken = SafFiles.names(resolver, tree)
+        val old = if (overwrite && wanted in taken) SafFiles.find(resolver, tree, wanted) else null
+        if (!SafFiles.canRename(resolver, part)) {
+            // Written under its final name from the start (SafFiles.createOutput). Beside an old
+            // file it got a number, which stays: only the old file goes.
+            if (old != null && old != part) DocumentsContract.deleteDocument(resolver, old)
+            return part
+        }
+        if (old != null) DocumentsContract.deleteDocument(resolver, old)
+        val name = if (old != null) wanted else SafFiles.numbered(wanted, taken)
+        return DocumentsContract.renameDocument(resolver, part, name) ?: part
     }
 
     private fun attention(item: ItemEntity, why: String) {

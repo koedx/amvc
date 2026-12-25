@@ -3,6 +3,8 @@
 ## Approach
 One output file per source, written in place as `name.amv.part` and checkpointed. No separate chunk files. AMV frames are independent, so every frame boundary is a valid cut point.
 
+The file is renamed when it is finished. Where the folder's provider can't rename (Termux's documents provider), it is written under its final name from the start, or the first free number after it; it then counts as partial until it has its trailer (Partial output detection, below).
+
 ## Checkpoint
 About every 5 seconds of output (a profile setting):
 1. Finish writing a complete video+audio pair.

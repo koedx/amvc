@@ -115,6 +115,36 @@ class BenchPlanTest {
         assertTrue(json.getJSONArray("runs").getJSONObject(1).isNull("file"))
     }
 
+    @Test fun convertRuns() {
+        val p = BenchPlan.parse(plan(
+            """[{"id":"a","clip":"x"},{"id":"b","clip":"x","interrupt":["crash@0.3","pause@0.5"],"compare":"a","keep":false,"expect":"clean"}]""",
+            """{"mode":"convert"}"""))
+        assertTrue(p.runs[0].keep && p.runs[0].interrupt.isEmpty())
+        assertEquals(listOf("crash@0.3", "pause@0.5"), p.runs[1].interrupt.map { it.toString() })
+        assertEquals("a", p.runs[1].compare)
+        assertFalse(p.runs[1].keep)
+
+        assertFails(plan("""[{"clip":"x","interrupt":["crash@0.3"]}]"""), "interrupt needs mode convert")
+        assertFails(plan("""[{"clip":"x","mode":"convert","interrupt":["crash@1.5"]}]"""), "must be like")
+        assertFails(plan("""[{"clip":"x","mode":"convert","limit_s":30}]"""), "whole file")
+        assertFails(plan("""[{"id":"b","clip":"x","mode":"convert","compare":"b"}]"""), "not an earlier convert run")
+        assertFails(plan("""[{"id":"a","clip":"x"},{"clip":"x","mode":"convert","compare":"a"}]"""), "not an earlier convert run")
+    }
+
+    @Test fun convertExpectations() {
+        fun met(expect: String, status: String, file: String?, vararg report: String): Boolean? {
+            val run = BenchPlan.parse(plan("""[{"clip":"x","mode":"convert","expect":"$expect"}]""")).runs[0]
+            return PlanResults.Entry(run, status, file, null, "", 0, report.toList()).expectMet
+        }
+        assertEquals(true, met("clean", "ok", "x", "ended    done"))
+        assertEquals(false, met("clean", "ok", "x", "ended    done with warnings"))
+        assertEquals(false, met("clean", "error", "x", "ended    done"))   // finished, but the file check failed
+        assertEquals(true, met("warnings", "ok", "x", "ended    done with warnings"))
+        assertEquals(true, met("refused", "skipped", "x"))
+        assertEquals(false, met("refused", "skipped", null))               // the clip is missing
+        assertEquals(false, met("refused", "ok", "x", "ended    done"))
+    }
+
     @Test fun builtInPlansParse() {
         // The plans shipped in the APK must always parse (app/src/main/assets/bench-plans).
         val dir = generateSequence(File("").absoluteFile) { it.parentFile }

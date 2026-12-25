@@ -6,11 +6,9 @@ import android.media.MediaCodec
 import android.media.MediaCodecInfo
 import android.media.MediaFormat
 import android.net.Uri
-import android.os.Build
 import android.os.Handler
 import android.os.HandlerThread
 import android.os.PowerManager
-import android.os.Process
 import android.os.SystemClock
 import android.util.Log
 import android.view.Surface
@@ -30,7 +28,6 @@ import app.softfog.amvc.engine.media.VideoFrontEnd
 import app.softfog.amvc.engine.media.VideoTrackInfo
 import kotlinx.coroutines.asCoroutineDispatcher
 import kotlinx.coroutines.withContext
-import java.io.File
 import java.nio.ByteBuffer
 import java.nio.ByteOrder
 import java.util.concurrent.Executors
@@ -52,6 +49,9 @@ enum class BenchMode(val label: String) {
 
     /** The converter's audio front end alone: decode, downmix, resample to 22050 Hz mono, limiter. */
     AUDIO("Audio only"),
+
+    /** The whole job, writing a finished AMV file ([ConvertBench]); bench plans only. */
+    CONVERT("Convert"),
 }
 
 data class BenchConfig(
@@ -119,25 +119,6 @@ data class BenchResult(val lines: List<String>) {
     }
 }
 
-/** The process's resident memory (/proc/self/status), with its peak reset at the start of a run. */
-internal object ProcMemory {
-    /** Resets the peak (VmHWM) to the current size; false where the kernel refuses. */
-    fun resetPeak(): Boolean = runCatching { File("/proc/self/clear_refs").writeText("5"); true }.getOrDefault(false)
-
-    /** Resident and peak resident size in KiB. */
-    fun read(): Pair<Long, Long> {
-        var rss = 0L
-        var hwm = 0L
-        runCatching {
-            File("/proc/self/status").forEachLine { line ->
-                if (line.startsWith("VmRSS:")) rss = line.filter(Char::isDigit).toLong()
-                if (line.startsWith("VmHWM:")) hwm = line.filter(Char::isDigit).toLong()
-            }
-        }
-        return rss to hwm
-    }
-}
-
 /**
  * Measures, on this device, how fast a source goes through the converter's front ends: video
  * decoded (hardware fed from FFmpeg's demuxer, or software) and reduced to the AMV frame size,
@@ -161,6 +142,7 @@ class DecodeBench(private val context: Context) {
                     BenchMode.GPU, BenchMode.CPU_COPY -> runExtractor(config, onProgress)
                     BenchMode.NATIVE, BenchMode.NATIVE_ENCODE -> runVideo(config, onProgress)
                     BenchMode.AUDIO -> runAudio(config, onProgress)
+                    BenchMode.CONVERT -> error("convert runs go through ConvertBench")
                 }
                 Log.i(TAG, result.report("-", "-"))
                 result
@@ -170,54 +152,11 @@ class DecodeBench(private val context: Context) {
         }
     }
 
-    /** Header lines shared by every mode. */
-    private fun sourceLines(config: BenchConfig): List<String> {
-        val s = config.source
-        return listOf(
-            "device   ${deviceLine()}",
-            "source   ${s.displayName}",
-            "         ${s.format} · ${BenchResult.formatDuration(s.durationUs)}" +
-                (s.sizeBytes?.let { " · %.1f MB".format(it / 1_048_576.0) } ?: ""),
-        ) + listOfNotNull(config.video?.let { "video    s${it.index} ${it.summary}" })
-    }
-
-    /** Shared run measurements: wall and CPU time, memory, thermal state. */
-    private inner class Meter {
-        val power: PowerManager = context.getSystemService(PowerManager::class.java)
-        val thermalStart = power.currentThermalStatus
-        val peakReset = ProcMemory.resetPeak()
-        val rssStartKb = ProcMemory.read().first
-        val setupStart = SystemClock.elapsedRealtime()
-        var loopStart = setupStart
-        var cpuStart = Process.getElapsedCpuTime()
-
-        fun startLoop() {
-            loopStart = SystemClock.elapsedRealtime()
-            cpuStart = Process.getElapsedCpuTime()
-        }
-
-        val elapsed: Long get() = SystemClock.elapsedRealtime() - loopStart
-
-        fun timeUp(limit: Long?): Boolean = limit != null && elapsed >= limit
-
-        fun tail(): List<String> {
-            val ms = elapsed
-            val cpu = Process.getElapsedCpuTime() - cpuStart
-            val (_, hwm) = ProcMemory.read()
-            return listOf(
-                "cpu      %.2f cores busy on average".format(if (ms > 0) cpu.toDouble() / ms else 0.0),
-                "memory   peak %d MiB resident%s (%d MiB at start)".format(
-                    hwm / 1024, if (peakReset) "" else " since the app started", rssStartKb / 1024),
-                "thermal  ${BenchResult.thermalName(thermalStart)} → ${BenchResult.thermalName(power.currentThermalStatus)}",
-            )
-        }
-    }
-
     // ---- Converter video front end -------------------------------------------------------------
 
     private fun runVideo(config: BenchConfig, onProgress: (BenchProgress) -> Unit): BenchResult {
         val video = config.video ?: return BenchResult(sourceLines(config) + "ended    error: no video stream")
-        val meter = Meter()
+        val meter = RunMeter(context)
         val encode = config.mode == BenchMode.NATIVE_ENCODE
         var front: VideoFrontEnd? = null
         var encoder: AmvVideoEncoder? = null
@@ -302,6 +241,7 @@ class DecodeBench(private val context: Context) {
             if (secs > 0) mediaSecs / secs else 0.0)
         lines += "errors   ${f?.decodeErrors ?: 0} decode errors"
         lines += meter.tail()
+        meter.close()
         runCatching { encoder?.close() }
         runCatching { front?.close() }
         return BenchResult(lines)
@@ -313,7 +253,7 @@ class DecodeBench(private val context: Context) {
 
     private fun runAudio(config: BenchConfig, onProgress: (BenchProgress) -> Unit): BenchResult {
         val audio = config.audio ?: return BenchResult(sourceLines(config) + "ended    error: no audio stream")
-        val meter = Meter()
+        val meter = RunMeter(context)
         val origin = config.video?.values?.get("start_us")?.toLongOrNull() ?: 0L
         var reader: AudioReader? = null
         var endedBy = "end of file"
@@ -361,6 +301,7 @@ class DecodeBench(private val context: Context) {
             lines += "errors   ${st.decodeErrors} decode errors"
         } ?: run { lines += "ended    $endedBy" + (error?.let { ": $it" } ?: "") }
         lines += meter.tail()
+        meter.close()
         runCatching { reader?.close() }
         return BenchResult(lines)
     }
@@ -373,7 +314,7 @@ class DecodeBench(private val context: Context) {
         val decoderName = config.decoderName
             ?: return BenchResult(sourceLines(config) + "ended    error: ${config.mode.label} needs a MediaCodec decoder")
         val gpu = config.mode == BenchMode.GPU
-        val meter = Meter()
+        val meter = RunMeter(context)
         val placement = Geometry.place(config.profile, track.displayWidth, track.displayHeight)
         val taps = Geometry.tapsPerAxis(track.displayWidth, track.displayHeight, placement)
         var egl: EglCore? = null
@@ -497,13 +438,8 @@ class DecodeBench(private val context: Context) {
         lines += "output   ${decimator.outputFrames} frames · ${fps(decimator.outputFrames)} fps · %.2fx realtime".format(
             if (secs > 0) mediaSecs / secs else 0.0)
         lines += meter.tail()
+        meter.close()
         return BenchResult(lines)
-    }
-
-    private fun deviceLine(): String {
-        val soc = if (Build.VERSION.SDK_INT >= 31) " · ${Build.SOC_MODEL}" else " · ${Build.HARDWARE}"
-        return "${Build.MANUFACTURER} ${Build.MODEL}$soc · Android ${Build.VERSION.RELEASE} (API ${Build.VERSION.SDK_INT}) · " +
-            "${Build.SUPPORTED_ABIS.firstOrNull()} · ${Runtime.getRuntime().availableProcessors()} cores"
     }
 
     /** Copies every plane of a decoded frame, like ffmpeg does before scaling it in software. */
