@@ -1,10 +1,17 @@
 # amvc — project instructions
 
-Principles and invariants only. Details live in `spec/`. The global workflow
-(spec workflow, versioning, timestamps, scripting and shell rules, directory
-layout, delivery, confirming before large changes) is in koedx/dotfiles
-`docs/workflow/` and applies here; this file holds only amvc's own rules.
+Principles and invariants only. Details live in `spec/`: read `spec/00-index.md` first, then
+`spec/status.md`.
 
+## Global rules
+The user's global workflow is canonical in koedx/dotfiles `docs/workflow/` and applies here. If
+Claude's memory of it (`/preferences.md` and the `/rules/*.md` modules) isn't visible in this
+session, read that folder before starting. A candidate for a global rule or reference file (a
+preference, glossary, wordlist or proper-name entry) goes to koedx/dotfiles as one
+`docs/inbox/` fragment (format in its README), not into this repo.
+
+## amvc
+- The tablet can't build the app (no Android/Gradle toolchain there): APKs build in GitHub CI (`android.yml`, `spec/09-build-signing.md`).
 - The database never points past what is on disk: fsync output data before writing a checkpoint row.
 - Never overwrite an existing output by default. Never delete an original unless the job opted in and the output was verified.
 - Never rename or modify source files.
