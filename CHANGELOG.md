@@ -16,9 +16,12 @@ starts with its highlights; changes land in Unreleased with the commit that make
 - Convert tab beside Bench (bottom bar, or a rail on wide screens): one source file, an output folder, the damaged-source choice, and a check before starting (audio track, an existing output, decoder, space needed against free space) (D-068).
 - Conversions run in the background with a notification showing progress, Pause and Cancel; they continue after a reboot or a crash from their last checkpoint (D-068).
 - An update waits until a running conversion has paused, and the conversion continues afterwards.
-- Bench plans can run whole conversions (`convert`), interrupt them with crashes and pauses, and compare the resumed files; the built-in plan `step6` does this with all test clips.
+- Bench plans can run whole conversions (`convert`), interrupt them with crashes and pauses, and compare the resumed files; the built-in plan `step6` does this with all test clips, `resume` with six in about 3 minutes.
 
 ### Fixed
+- Resuming a conversion of a transport stream or DVD file (.ts, .vob, .mpg) no longer loses or damages pictures after the resume point; the same could happen now and then with MP4, FLV and AVI files.
+- Sound no longer shifts by up to 1 ms at a resume point (Matroska and WebM).
+- When the hardware decoder fails right after a resume, software continues there instead of decoding the file from its start.
 - Converting into a folder that can't rename files (Termux's) no longer fails at the very end.
 
 ### Changed

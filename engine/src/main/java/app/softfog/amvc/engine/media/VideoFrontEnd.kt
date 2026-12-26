@@ -121,6 +121,10 @@ class VideoFrontEnd(
         if (lastFramePts != Long.MIN_VALUE) {
             backend.seek(lastFramePts)
             skipUntilPts = lastFramePts
+        } else if (skipUntilPts != Long.MIN_VALUE) {
+            // It failed after a seek, before its first picture: go to the same place, or
+            // software would decode everything from the start of the file.
+            backend.seek(skipUntilPts + 1)
         }
     }
 

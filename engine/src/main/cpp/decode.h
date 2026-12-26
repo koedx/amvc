@@ -81,7 +81,8 @@ int amv_vr_scale(AmvVideoReader *r, const AmvScaleConfig *plan, int use_neon, in
 // Software mode: the current picture's planes (for the check tool).
 int amv_vr_planes(const AmvVideoReader *r, const uint8_t *planes[4], const int **linesizes, int *pix_fmt);
 
-// Seeks to the key frame at or before us; the caller drops pictures before its target.
+// Continues from a key frame shown at or before us, in any container; the caller drops pictures
+// before its target.
 int amv_vr_seek(AmvVideoReader *r, int64_t us);
 
 // Decode errors so far (failed packets, corrupt pictures, demux errors).

@@ -315,6 +315,8 @@ struct AmvVideoReader {
     AVPacket *pkt, *out_pkt;
     AVBSFContext *bsf;
     int bsf_eof_sent, packet_pending, demux_eof, decoder_eof_sent, send_pending;
+    AVPacket *held;           // the key packet a seek found, read before anything else
+    int have_held;
     AVCodecContext *dec;
     AVFrame *frame;
     int have_frame;
@@ -330,6 +332,7 @@ void amv_vr_close(AmvVideoReader **pr) {
     if (!r) return;
     av_packet_free(&r->pkt);
     av_packet_free(&r->out_pkt);
+    av_packet_free(&r->held);
     av_bsf_free(&r->bsf);
     avcodec_free_context(&r->dec);
     av_frame_free(&r->frame);
@@ -353,8 +356,9 @@ int amv_vr_open(AmvVideoReader **pr, int fd, const char *path, int stream, int m
     discard_others(r->fmt, r->stream);
     r->pkt = av_packet_alloc();
     r->out_pkt = av_packet_alloc();
+    r->held = av_packet_alloc();
     r->frame = av_frame_alloc();
-    if (!r->pkt || !r->out_pkt || !r->frame) { ret = AVERROR(ENOMEM); goto fail; }
+    if (!r->pkt || !r->out_pkt || !r->held || !r->frame) { ret = AVERROR(ENOMEM); goto fail; }
     const AVCodecParameters *par = r->st->codecpar;
 
     if (mode == AMV_VR_PACKETS) {
@@ -393,6 +397,16 @@ const uint8_t *amv_vr_extradata(const AmvVideoReader *r, int *size) {
     return par->extradata;
 }
 
+// The next packet of the video stream: the one a seek holds, else from the file.
+static int next_demuxed(AmvVideoReader *r, AVPacket *pkt) {
+    if (r->have_held) {
+        r->have_held = 0;
+        av_packet_move_ref(pkt, r->held);
+        return 0;
+    }
+    return read_stream_packet(r->fmt, r->stream, pkt, &r->errors);
+}
+
 int amv_vr_next_packet(AmvVideoReader *r, uint8_t *dst, int capacity, int *size, int64_t *pts_us, int *flags) {
     if (r->mode != AMV_VR_PACKETS) return AVERROR(EINVAL);
     while (!r->packet_pending) {
@@ -402,7 +416,7 @@ int amv_vr_next_packet(AmvVideoReader *r, uint8_t *dst, int capacity, int *size,
             if (ret == AVERROR_EOF) return AVERROR_EOF;
             if (ret != AVERROR(EAGAIN)) { r->errors++; continue; }
             if (r->bsf_eof_sent) return AVERROR_EOF;
-            if (read_stream_packet(r->fmt, r->stream, r->pkt, &r->errors) < 0) {
+            if (next_demuxed(r, r->pkt) < 0) {
                 av_bsf_send_packet(r->bsf, NULL);
                 r->bsf_eof_sent = 1;
                 continue;
@@ -410,7 +424,7 @@ int amv_vr_next_packet(AmvVideoReader *r, uint8_t *dst, int capacity, int *size,
             ret = av_bsf_send_packet(r->bsf, r->pkt);
             if (ret < 0) { r->errors++; av_packet_unref(r->pkt); }
         } else {
-            if (read_stream_packet(r->fmt, r->stream, r->out_pkt, &r->errors) < 0) return AVERROR_EOF;
+            if (next_demuxed(r, r->out_pkt) < 0) return AVERROR_EOF;
             r->packet_pending = 1;
         }
     }
@@ -499,7 +513,7 @@ int amv_vr_next_frame(AmvVideoReader *r, AmvFrameInfo *info) {
             r->decoder_eof_sent = 1;
             continue;
         }
-        if (read_stream_packet(r->fmt, r->stream, r->pkt, &r->errors) < 0) {
+        if (next_demuxed(r, r->pkt) < 0) {
             r->demux_eof = 1;
             continue;
         }
@@ -551,11 +565,54 @@ int amv_vr_planes(const AmvVideoReader *r, const uint8_t *planes[4], const int *
     return 0;
 }
 
-int amv_vr_seek(AmvVideoReader *r, int64_t us) {
+static int seek_stream(AmvVideoReader *r, int64_t us) {
     int64_t ts = av_rescale_q(us, AV_TIME_BASE_Q, r->st->time_base);
     int ret = av_seek_frame(r->fmt, r->stream, ts, AVSEEK_FLAG_BACKWARD);
-    if (ret < 0) ret = avformat_seek_file(r->fmt, r->stream, INT64_MIN, ts, ts, 0);
-    if (ret < 0) return ret;
+    return ret < 0 ? avformat_seek_file(r->fmt, r->stream, INT64_MIN, ts, ts, 0) : ret;
+}
+
+// Reads on from where a seek landed until a key packet shown at or before `us`, and holds it.
+// Returns 0 when the stream passes `us` or ends first. Read errors are not counted here: the
+// same packets are read again.
+static int hold_key(AmvVideoReader *r, int64_t us) {
+    int64_t ignored = 0;
+    av_packet_unref(r->held);
+    r->have_held = 0;
+    while (read_stream_packet(r->fmt, r->stream, r->held, &ignored) == 0) {
+        int64_t dts = to_us(r->held->dts, r->st->time_base);
+        int64_t pts = r->held->pts != AV_NOPTS_VALUE ? to_us(r->held->pts, r->st->time_base) : dts;
+        int key = r->held->flags & AV_PKT_FLAG_KEY;
+        // Without display times (AVI), a key picture of a reordered stream is shown after the
+        // B-frames that follow it, however many: a second is more than any encoder makes.
+        if (r->held->pts == AV_NOPTS_VALUE && pts != AV_NOPTS_VALUE && r->st->codecpar->video_delay > 0) pts += AV_TIME_BASE;
+        if (key && pts != AV_NOPTS_VALUE && pts <= us) return r->have_held = 1;
+        int past = (key && pts != AV_NOPTS_VALUE) || (dts != AV_NOPTS_VALUE && dts > us);
+        av_packet_unref(r->held);
+        if (past) return 0;
+    }
+    return 0;
+}
+
+// Decoding must start at a key picture shown at or before the target. A container without an
+// index of key pictures (MPEG-TS, MPEG-PS) seeks to any packet, and MP4 seeks by decoding time,
+// so the key picture it finds can be shown after the target. So: check what the seek landed on,
+// and go back further (0.5 s, 1 s, 2 s, ...) until a key picture fits or the file starts.
+int amv_vr_seek(AmvVideoReader *r, int64_t us) {
+    int64_t start = r->st->start_time != AV_NOPTS_VALUE ? to_us(r->st->start_time, r->st->time_base)
+                  : r->fmt->start_time != AV_NOPTS_VALUE ? r->fmt->start_time : 0;
+    for (int64_t back = 0;; back = back ? 2 * back : AV_TIME_BASE / 2) {
+        int64_t at = us - back > start ? us - back : start;
+        int ret = seek_stream(r, at);
+        if (ret < 0) return ret;
+        if (hold_key(r, us)) break;
+        if (at <= start) {        // no key picture before the target: from the start, as a first run
+            // In MPEG-TS and MPEG-PS a search by time misses the file's first pictures.
+            const char *name = r->fmt->iformat->name;
+            ret = !strcmp(name, "mpegts") || !strcmp(name, "mpeg") ? av_seek_frame(r->fmt, -1, 0, AVSEEK_FLAG_BYTE) : -1;
+            if (ret < 0 && (ret = seek_stream(r, start)) < 0) return ret;
+            break;
+        }
+    }
     if (r->dec) avcodec_flush_buffers(r->dec);
     if (r->bsf) av_bsf_flush(r->bsf);
     av_packet_unref(r->pkt);
@@ -744,6 +801,9 @@ struct AmvAudioReader {
     int64_t discard;           // output samples still to drop after a pre-rolled seek
     int exact;                 // next audio placed exactly at the target (start, after a seek)
     int64_t expected;          // next input sample position (absolute, input rate)
+    int64_t grid_start;        // where a frame started in the uninterrupted run (absolute, input rate)
+    int grid_size;             // its size, when the frame before it had the same; 0: not known
+    int last_nb;
     AmvLimiter *lim;
     float *fbuf, *lbuf;
     int fcap, lcap;
@@ -919,6 +979,22 @@ static int feed_silence(AmvAudioReader *r, int64_t count) {
 
 // Places one decoded frame on the output timeline: trims audio before the target or overlapping
 // what was already written, fills gaps with silence, follows jumps over 30 s without filling.
+// Input samples per tick of the container's clock: 48 for Matroska's 1 ms at 48 kHz.
+static int64_t tick_samples(const AmvAudioReader *r, int rate) {
+    return av_rescale_q(1, r->st->time_base, (AVRational){1, rate});
+}
+
+// A first run places one frame by its timestamp and counts samples from there; a resume places
+// one by its timestamp again. Containers with a coarse clock round every timestamp, so the two
+// differ by up to a tick or so (1 ms, heard as a tick). Frames of one size start on a grid:
+// p moves to the nearest frame start of the first run when that is within the rounding.
+static int64_t snap_to_grid(const AmvAudioReader *r, int64_t p, int rate) {
+    int64_t size = r->grid_size, d = p - r->grid_start;
+    int64_t k = d >= 0 ? (d + size / 2) / size : -((-d + size / 2) / size);
+    int64_t snapped = r->grid_start + k * size;
+    return llabs(snapped - p) * 2 <= 3 * tick_samples(r, rate) ? snapped : p;
+}
+
 static int place_frame(AmvAudioReader *r, AVFrame *f) {
     int ret = setup_swr(r, f);
     if (ret < 0) return ret;
@@ -936,6 +1012,7 @@ static int place_frame(AmvAudioReader *r, AVFrame *f) {
             : av_rescale(r->target_us, rate, AV_TIME_BASE);
     if (ts != AV_NOPTS_VALUE) {
         int64_t p = av_rescale_q(ts, r->st->time_base, (AVRational){1, rate});
+        if (r->exact && r->grid_size > 0) p = snap_to_grid(r, p, rate);
         int64_t diff = p - r->expected;
         if (diff > jump || -diff > jump) {
             if (!r->exact) { r->stats.discontinuities++; r->expected = p; }
@@ -961,6 +1038,11 @@ static int place_frame(AmvAudioReader *r, AVFrame *f) {
     if ((ret = resample(r, in, (int)(nb - skip))) < 0) return ret;
     r->expected += nb - skip;
     r->exact = 0;
+    if (nb == r->last_nb) {
+        r->grid_start = r->expected - nb;
+        r->grid_size = (int)nb;
+    }
+    r->last_nb = (int)nb;
     return 0;
 }
 
@@ -1059,10 +1141,17 @@ int amv_ar_seek_sample(AmvAudioReader *r, int64_t sample, int64_t preroll) {
     // Start of the pre-roll, rounded down to an output sample that falls exactly on an input
     // sample (every 147 at 48 kHz), so the resampler restarts in phase with the original run.
     int rate = r->st->codecpar->sample_rate;
-    int64_t step = rate > 0 ? AMV_AUDIO_RATE / gcd64(rate, AMV_AUDIO_RATE) : 1;
+    if (r->grid_size == 0 && r->exact && r->target_out == 0 && rate > 0 && tick_samples(r, rate) > 1) {
+        // A reader just opened: decode the first frames, as the first run did, for the grid.
+        AmvAudioStats stats = r->stats;
+        for (int i = 0; i < 2000 && r->grid_size == 0 && !r->done; i++)
+            if (step(r) < 0) break;
+        r->stats = stats;
+    }
+    int64_t grain = rate > 0 ? AMV_AUDIO_RATE / gcd64(rate, AMV_AUDIO_RATE) : 1;
     int64_t start = sample - preroll;
     if (start < 0) start = 0;
-    start -= start % step;
+    start -= start % grain;
     int ret = seek_to(r, r->origin_us + av_rescale(start, AV_TIME_BASE, AMV_AUDIO_RATE));
     if (ret < 0) return ret;
     r->target_out = start;

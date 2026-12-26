@@ -17,7 +17,7 @@ Invariant: the database never points past what is on disk.
 1. Verify the source fingerprint (size, modified time, hash of the first and last blocks). A mismatch sets the item aside as "needs attention" (the batch carries on; `06-batch-naming.md`), and the user chooses Restart or Skip there.
 2. Truncate the `.part` file to the checkpoint's byte offset (`AmvMuxer.resume`: header checked against the profile, last frame reread; a refusal sets the item aside with Restart).
 3. Reserve the remaining size again (Storage, below).
-4. Video: open the decoder stored in the checkpoint (a hardware-to-software fallback sticks), seek to the keyframe at or before the last emitted picture, and drop every picture up to and including it by timestamp; the restored frame-rate conversion continues the same timeline.
+4. Video: open the decoder stored in the checkpoint (a hardware-to-software fallback sticks), seek to a key picture shown at or before the last emitted picture (checked, and further back when a container seeks elsewhere; `04-engine.md`, Decode front ends), and drop every picture up to and including it by timestamp; the restored frame-rate conversion continues the same timeline.
 5. Audio: seek to the checkpoint's audio sample count with 500 ms of pre-roll (`04-engine.md`, Decode front ends, Audio).
 6. Continue appending pairs, then write the trailer and duration, release the reservation with a real truncate.
 7. Rename `.part` to the final name (no-clobber rules apply, see `06-batch-naming.md`).

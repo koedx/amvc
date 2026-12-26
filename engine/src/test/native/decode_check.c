@@ -4,6 +4,8 @@
 //   decode_check frames FILE [THREADS]      software decode: one line per picture, MD5 of its planes
 //   decode_check packets FILE               packets mode: extradata and packets, Annex B check
 //   decode_check scale FILE                 software decode into the downscale: NEON against scalar
+//   decode_check resume FILE [STEP]         seeks to every STEPth picture: the pictures that follow must
+//                                           be those of an uninterrupted decode, from a key packet on
 //   decode_check audio FILE ORIGIN_US [SEEK_US]   audio reader: length, onset, level, stats
 //   decode_check matrix                     downmix coefficients for common layouts
 //   decode_check limiter                    limiter checks on synthetic signals
@@ -154,6 +156,77 @@ done:;
     amv_vr_close(&r);
     if (differ) return 1;
     return ret == AVERROR_EOF ? 0 : fail("scale", ret);
+}
+
+// Resuming (VideoFrontEnd.seek): after a seek to a picture's time, dropping what comes before
+// it must leave exactly the pictures of an uninterrupted decode. Packets mode (hardware
+// decoders) must start at a key packet no later than the target.
+typedef struct { int64_t pts; char md5[33]; } Pic;
+
+static int next_pic(AmvVideoReader *r, Pic *p) {
+    AmvFrameInfo info;
+    int ret = amv_vr_next_frame(r, &info);
+    if (ret < 0) return ret;
+    const uint8_t *planes[4];
+    const int *ls;
+    int pf;
+    amv_vr_planes(r, planes, &ls, &pf);
+    int size = av_image_get_buffer_size(pf, info.width, info.height, 1);
+    uint8_t *buf = av_malloc((size_t)size);
+    if (!buf) return AVERROR(ENOMEM);
+    av_image_copy_to_buffer(buf, size, planes, ls, pf, info.width, info.height, 1);
+    md5_hex(buf, (size_t)size, p->md5);
+    av_free(buf);
+    p->pts = info.pts_us;
+    return 0;
+}
+
+static int cmd_resume(const char *file, int step) {
+    enum { FOLLOW = 12 };   // pictures compared after each seek
+    AmvVideoReader *r, *k;
+    int ret = amv_vr_open(&r, -1, file, -1, AMV_VR_SOFTWARE, 0);
+    if (ret < 0) return fail("open", ret);
+    Pic *all = NULL;
+    int n = 0, cap = 0;
+    for (;;) {
+        if (n == cap) { cap = cap ? 2 * cap : 256; all = realloc(all, sizeof(Pic) * (size_t)cap); }
+        if ((ret = next_pic(r, &all[n])) < 0) break;
+        n++;
+    }
+    if (ret != AVERROR_EOF) return fail("decode", ret);
+    amv_vr_close(&r);
+    if ((ret = amv_vr_open(&r, -1, file, -1, AMV_VR_SOFTWARE, 0)) < 0) return fail("open", ret);
+    if ((ret = amv_vr_open(&k, -1, file, -1, AMV_VR_PACKETS, 0)) < 0) return fail("open", ret);
+    int cap_pkt = 1 << 24, seeks = 0, bad = 0, bad_key = 0;
+    int64_t extra = 0;
+    uint8_t *pkt = malloc((size_t)cap_pkt);
+    for (int i = 0; i < n; i += step, seeks++) {
+        int64_t us = all[i].pts;
+        if ((ret = amv_vr_seek(r, us)) < 0) return fail("seek", ret);
+        int j = i, want = n - i < FOLLOW ? n - i : FOLLOW, same = 1;
+        while (j < i + want) {
+            Pic p;
+            if ((ret = next_pic(r, &p)) < 0) { same = 0; break; }
+            if (p.pts < us) { extra++; continue; }
+            if (p.pts != all[j].pts || strcmp(p.md5, all[j].md5)) { same = 0; break; }
+            j++;
+        }
+        if (!same) {
+            if (!bad++) printf("first: picture %d of %d at %" PRId64 " us, %d after it\n", i, n, us, j - i);
+        }
+        int size = 0, flags = 0;
+        int64_t pts = 0;
+        if ((ret = amv_vr_seek(k, us)) < 0) return fail("seek", ret);
+        ret = amv_vr_next_packet(k, pkt, cap_pkt, &size, &pts, &flags);
+        if (ret < 0 || !(flags & AMV_FRAME_KEY) || pts > us) bad_key++;
+    }
+    printf("resume %d pictures, %d seeks: %d wrong, %d not from a key packet; %.1f pictures decoded before the target\n",
+           n, seeks, bad, bad_key, seeks ? (double)extra / seeks : 0.0);
+    free(pkt);
+    free(all);
+    amv_vr_close(&r);
+    amv_vr_close(&k);
+    return bad || bad_key;
 }
 
 static int cmd_audio(const char *file, int64_t origin, int64_t seek) {
@@ -341,13 +414,14 @@ static int cmd_limiter(void) {
 
 int main(int argc, char **argv) {
     if (argc < 2) {
-        fprintf(stderr, "usage: decode_check probe|frames|packets|scale|audio|matrix|limiter ...\n");
+        fprintf(stderr, "usage: decode_check probe|frames|packets|resume|scale|audio|matrix|limiter ...\n");
         return 2;
     }
     const char *cmd = argv[1];
     if (!strcmp(cmd, "probe") && argc == 3) return cmd_probe(argv[2]);
     if (!strcmp(cmd, "frames") && argc >= 3) return cmd_frames(argv[2], argc > 3 ? atoi(argv[3]) : 0);
     if (!strcmp(cmd, "packets") && argc == 3) return cmd_packets(argv[2]);
+    if (!strcmp(cmd, "resume") && argc >= 3) return cmd_resume(argv[2], argc > 3 && atoi(argv[3]) > 0 ? atoi(argv[3]) : 1);
     if (!strcmp(cmd, "scale") && argc == 3) return cmd_scale(argv[2]);
     if (!strcmp(cmd, "audio") && argc >= 4)
         return cmd_audio(argv[2], strtoll(argv[3], NULL, 10), argc > 4 ? strtoll(argv[4], NULL, 10) : -1);

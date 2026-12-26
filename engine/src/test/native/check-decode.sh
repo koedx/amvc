@@ -3,13 +3,15 @@
 # qemu-user, on files generated here with the host's ffmpeg (encoders amvc's build lacks):
 #   - probe fields (rotation, pixel shape, chroma, bit depth, field order, HDR, languages);
 #   - software decoding: every picture's MD5 against the host ffmpeg's framemd5 (bit-exact codecs);
+#   - resuming: after a seek to any picture, in every container, the pictures of an uninterrupted
+#     decode, starting at a key packet;
 #   - packets for hardware decoding: Annex B parameter sets and packets for H.264 and HEVC;
 #   - each added pixel layout through the downscale (NEON against scalar);
 #   - audio: downmix matrix, resampled length, late start, trim, gap, seek, pre-rolled resume, limiter.
 # Usage: check-decode.sh [ABI...]   (default: armeabi-v7a arm64-v8a)
 # Needs: build.sh's output, the NDK, qemu-user, and an ffmpeg with libx264, libx265, libvpx,
-# libaom, mjpeg, mpeg2video, ac3 and flac encoders on the host. Writes only to a temporary
-# directory (about 20 MB), removed at exit.
+# libaom, mjpeg, mpeg2video, mpeg4, libopus, ac3 and flac encoders on the host. Writes only to a temporary
+# directory (about 30 MB), removed at exit.
 set -euo pipefail
 
 here="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
@@ -69,6 +71,14 @@ ff -f lavfi -i "testsrc2=size=320x240:rate=25:duration=0.6" -c:v libaom-av1 -cpu
 ff -f lavfi -i "testsrc2=size=720x480:rate=30000/1001:duration=1" -c:v mpeg2video -flags +ildct+ilme -top 1 -b:v 4M "$media/mpeg2_int.ts"
 ff -f lavfi -i "$src" -c:v mjpeg -pix_fmt yuvj422p "$media/mjpeg422.avi"
 ff -f lavfi -i "testsrc2=size=319x241:rate=25:duration=0.6" -c:v mjpeg -pix_fmt yuvj420p "$media/mjpeg_odd.avi"
+# Resuming: key pictures every 40, B-frames, open groups of pictures, in containers with and
+# without an index or display times.
+long="testsrc2=size=320x240:rate=25:duration=6"
+ff -f lavfi -i "$long" -c:v libx264 -bf 3 -g 40 -x264-params open-gop=1 "$media/r_h264.mp4"
+for e in ts mkv flv; do ff -i "$media/r_h264.mp4" -c copy "$media/r_h264.$e"; done
+ff -f lavfi -i "$long" -c:v libx265 -x265-params log-level=error:open-gop=1:keyint=40:min-keyint=40 "$media/r_hevc.ts"
+ff -f lavfi -i "$long" -c:v mpeg2video -bf 2 -g 15 -b:v 2M "$media/r_mpeg2.mpg"
+ff -f lavfi -i "$long" -c:v mpeg4 -bf 2 -g 40 -vtag XVID "$media/r_xvid.avi"
 # Audio.
 tone() { echo "sin(2*PI*440*t)*$1"; }
 ff -f lavfi -i "aevalsrc=0|0|$(tone 0.25)|0|0|0:channel_layout=5.1(side):sample_rate=48000:duration=4" -c:a flac "$media/a_51_centre.flac"
@@ -76,6 +86,8 @@ ff -f lavfi -i "aevalsrc=0|0|$(tone 0.25)|0|0|0:channel_layout=5.1(side):sample_
 ff -f lavfi -i "aevalsrc=$(tone 0.5)|$(tone 0.5):channel_layout=stereo:sample_rate=48000:duration=10" -c:a flac "$media/a_stereo_10s.flac"
 ff -f lavfi -i "aevalsrc=$(tone 0.5):sample_rate=44100:duration=2" -c:a flac "$media/a_mono.flac"
 ff -f lavfi -i "aevalsrc=$(tone 0.5)|$(tone 0.5):channel_layout=stereo:sample_rate=48000:duration=10" -c:a aac -b:a 128k "$media/a_stereo_aac.m4a"
+ff -i "$media/a_stereo_aac.m4a" -c copy "$media/a_stereo_aac.mkv"
+ff -i "$media/a_stereo_10s.flac" -c:a libopus -b:a 128k "$media/a_stereo_opus.webm"
 ff -itsoffset 1 -i "$media/a_mono.flac" -c copy "$media/a_late.mka"
 ff -f lavfi -i "aevalsrc=$(tone 0.5):sample_rate=44100:duration=2" -af "asetpts=PTS+gte(T\,1)*0.3/TB" -c:a flac "$media/a_gap.mka"
 ff -f lavfi -i "aevalsrc=$(tone 1.0)|$(tone 1.0):channel_layout=stereo:sample_rate=48000:duration=2" -c:a pcm_s16le "$media/a_loud.wav"
@@ -150,6 +162,12 @@ for abi in "${abis[@]}"; do
   o="$(dc frames "$media/hevc_hdr10.mkv")"
   check "HDR10 peak 1000 nits from the stream's own metadata" bash -c '! grep "^frame " <<< "$1" | grep -qv " peak 1000 "' _ "$o"
 
+  banner "$abi: resuming"
+  for f in r_h264.mp4 r_h264.ts r_h264.mkv r_h264.flv r_hevc.ts r_mpeg2.mpg r_xvid.avi; do
+    o="$(dc resume "$media/$f" 7 2>/dev/null || true)"
+    check "$f: $(tail -n1 <<< "$o")" grep -q ": 0 wrong, 0 not from a key packet;" <<< "$o"
+  done
+
   banner "$abi: packets for hardware decoding"
   o="$(dc packets "$media/h264.mp4")"
   check "H.264 in MP4: Annex B parameter sets and packets ($(tail -n1 <<< "$o"))" bash -c 'grep -q "^extradata [1-9][0-9]* annexb 1" <<< "$1" && grep -q "annexb 1 errors 0" <<< "$1"' _ "$o"
@@ -189,6 +207,14 @@ for abi in "${abis[@]}"; do
     o="$(dc audio-resume "$media/$f" 0 77910 11025)"
     check "$f resumed at 77910 with pre-roll: $(field "$o" tail), $(field "$o" differ) differing, max $(field "$o" maxdiff) (<= 2)" \
       bash -c 'grep -qE "^tail ([0-9]+) \(expected \1\)$" <<< "$1" && [ "$(sed -nE "s/^maxdiff //p" <<< "$1")" -le 2 ]' _ "$o"
+  done
+  # Matroska rounds timestamps to 1 ms: a resume must still continue on the first run's samples.
+  for f in a_stereo_aac.mkv a_stereo_opus.webm; do
+    for at in 77910 110250 200018; do
+      o="$(dc audio-resume "$media/$f" 0 $at 11025)"
+      check "$f resumed at $at: $(field "$o" tail), $(field "$o" differ) differing, max $(field "$o" maxdiff) (<= 4)" \
+        bash -c 'grep -qE "^tail ([0-9]+) \(expected \1\)$" <<< "$1" && [ "$(sed -nE "s/^maxdiff //p" <<< "$1")" -le 4 ]' _ "$o"
+    done
   done
   o="$(dc audio "$media/a_late.mka" 0)"
   check "audio starting 1 s late: onset at $(field "$o" onset) (22050), $(field "$o" samples) samples (66150)" \

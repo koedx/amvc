@@ -175,7 +175,9 @@ class HardwareVideoSource(
 
     override fun seek(us: Long) {
         releaseCurrent()
-        codec.flush()
+        // A flush right after start loses the codec configuration (MediaCodec's documentation),
+        // so a decoder that was fed nothing yet is left alone.
+        if (firstInputAt != 0L || inputDone) codec.flush()
         AmvcNative.vrSeek(reader, us)
         inputDone = false
         outputDone = false
