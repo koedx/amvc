@@ -88,6 +88,7 @@ ff -f lavfi -i "aevalsrc=$(tone 0.5):sample_rate=44100:duration=2" -c:a flac "$m
 ff -f lavfi -i "aevalsrc=$(tone 0.5)|$(tone 0.5):channel_layout=stereo:sample_rate=48000:duration=10" -c:a aac -b:a 128k "$media/a_stereo_aac.m4a"
 ff -i "$media/a_stereo_aac.m4a" -c copy "$media/a_stereo_aac.mkv"
 ff -i "$media/a_stereo_10s.flac" -c:a libopus -b:a 128k "$media/a_stereo_opus.webm"
+ff -i "$media/r_mpeg2.mpg" -i "$media/a_stereo_10s.flac" -map 0:v -map 1:a -t 6 -c:v copy -c:a ac3 -b:a 192k "$media/a_ac3.mpg"
 ff -itsoffset 1 -i "$media/a_mono.flac" -c copy "$media/a_late.mka"
 ff -f lavfi -i "aevalsrc=$(tone 0.5):sample_rate=44100:duration=2" -af "asetpts=PTS+gte(T\,1)*0.3/TB" -c:a flac "$media/a_gap.mka"
 ff -f lavfi -i "aevalsrc=$(tone 1.0)|$(tone 1.0):channel_layout=stereo:sample_rate=48000:duration=2" -c:a pcm_s16le "$media/a_loud.wav"
@@ -215,6 +216,11 @@ for abi in "${abis[@]}"; do
       check "$f resumed at $at: $(field "$o" tail), $(field "$o" differ) differing, max $(field "$o" maxdiff) (<= 4)" \
         bash -c 'grep -qE "^tail ([0-9]+) \(expected \1\)$" <<< "$1" && [ "$(sed -nE "s/^maxdiff //p" <<< "$1")" -le 4 ]' _ "$o"
     done
+  done
+  # A seek in MPEG-PS lands inside an AC-3 frame: its cut-off rest is not damage.
+  for at in 1500000 3000000 4500000; do
+    o="$(dc audio "$media/a_ac3.mpg" 540000 $at 2>/dev/null)"
+    check "a_ac3.mpg from $at us: $(field "$o" errors) decode errors" test "$(field "$o" errors)" = 0
   done
   o="$(dc audio "$media/a_late.mka" 0)"
   check "audio starting 1 s late: onset at $(field "$o" onset) (22050), $(field "$o" samples) samples (66150)" \

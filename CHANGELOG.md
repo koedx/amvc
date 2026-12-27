@@ -20,6 +20,7 @@ starts with its highlights; changes land in Unreleased with the commit that make
 
 ### Fixed
 - Resuming a conversion of a transport stream or DVD file (.ts, .vob, .mpg) no longer loses or damages pictures after the resume point; the same could happen now and then with MP4, FLV and AVI files.
+- A resumed conversion of a DVD file no longer ends "with warnings" when nothing was wrong.
 - Sound no longer shifts by up to 1 ms at a resume point (Matroska and WebM).
 - When the hardware decoder fails right after a resume, software continues there instead of decoding the file from its start.
 - Converting into a folder that can't rename files (Termux's) no longer fails at the very end.

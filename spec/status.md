@@ -1,6 +1,6 @@
 # Status
 
-v0.1 steps 1 to 5 are done and checked on the tablet (`04-engine.md`, Measurements). Step 6, the job with the Convert tab (v0.0.11), is built, and the `step6` bench plan converted the whole clip set on the tablet (2026-12-25 UTC; `04-engine.md`, Measurements). The next check is the `resume` plan (`pending/resume-plan-on-tablet.md`).
+v0.1 steps 1 to 5 are done and checked on the tablet (`04-engine.md`, Measurements). Step 6, the job with the Convert tab (v0.0.11), is built, and the `step6` bench plan converted the whole clip set on the tablet (2026-12-25 UTC; `04-engine.md`, Measurements). The `resume` plan confirmed the resume fixes (2026-12-27 UTC). Next: the checks by hand (`pending/step6-by-hand.md`) and on the player (`pending/step6-on-player.md`).
 
 The items below date from before `pending/`; each moves there when it is next touched.
 

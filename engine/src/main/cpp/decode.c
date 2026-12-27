@@ -804,6 +804,8 @@ struct AmvAudioReader {
     int64_t grid_start;        // where a frame started in the uninterrupted run (absolute, input rate)
     int grid_size;             // its size, when the frame before it had the same; 0: not known
     int last_nb;
+    int settling;              // no frame decoded yet since the last seek
+    int64_t errors_at_seek;
     AmvLimiter *lim;
     float *fbuf, *lbuf;
     int fcap, lcap;
@@ -1051,6 +1053,10 @@ static int step(AmvAudioReader *r) {
     if (!r->decoder_eof) {
         int ret = avcodec_receive_frame(r->dec, r->frame);
         if (ret == 0) {
+            // A seek can land inside an audio frame (MPEG-PS): the rest of it fails to decode,
+            // in the pre-roll that is discarded. That is not damage; more than that is.
+            if (r->settling && r->stats.decode_errors - r->errors_at_seek <= 2) r->stats.decode_errors = r->errors_at_seek;
+            r->settling = 0;
             ret = place_frame(r, r->frame);
             av_frame_unref(r->frame);
             if (ret < 0) r->stats.decode_errors++;
@@ -1126,6 +1132,8 @@ static int seek_to(AmvAudioReader *r, int64_t us) {
     r->target_out = -1;
     r->discard = 0;
     r->exact = 1;
+    r->settling = 1;
+    r->errors_at_seek = r->stats.decode_errors;
     return 0;
 }
 
