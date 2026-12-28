@@ -54,7 +54,7 @@ data class ConvertUiState(
     val live: LiveProgress? = null,
     val error: String? = null,
 ) {
-    val canStart: Boolean get() = source != null && outputTree != null && !checking && item?.itemState?.let { it.finished || it == ItemState.NEEDS_ATTENTION || it == ItemState.FAILED } != false
+    val canStart: Boolean get() = source != null && outputTree != null && !checking && item?.itemState?.let { it.finished || it == ItemState.NEEDS_ATTENTION } != false
 }
 
 /** The Convert tab (spec/07-ui.md, Convert tab): one source, one output folder, one item at a time. */
@@ -187,17 +187,35 @@ class ConvertViewModel(app: Application) : AndroidViewModel(app) {
         }
     }
 
-    fun pause() { _state.value.item?.let { ConvertController.requestStop(it.id, StopReason.PAUSE) } }
-    fun cancel() { _state.value.item?.let { ConvertController.requestStop(it.id, StopReason.CANCEL) } }
-    fun resume() { _state.value.item?.let { ConvertController.start(getApplication(), it.id) } }
+    fun pause() = stop(StopReason.PAUSE)
+    fun cancel() = stop(StopReason.CANCEL)
 
-    /** Deletes the cancelled item's `.part` file and forgets the item. */
+    private fun stop(reason: StopReason) {
+        val id = _state.value.item?.id ?: return
+        viewModelScope.launch(Dispatchers.IO) { ConvertController.stop(getApplication(), id, reason) }
+    }
+
+    /** Continues from the last checkpoint, a failed item too: its attempts count from nothing again. */
+    fun resume() {
+        val id = _state.value.item?.id ?: return
+        viewModelScope.launch(Dispatchers.IO) {
+            if (ConvertController.running.value == id) return@launch
+            val item = dao.item(id)?.takeIf { it.itemState.resumable || it.itemState == ItemState.FAILED } ?: return@launch
+            dao.updateItem(item.copy(state = ItemState.QUEUED.name, reason = null))
+            ConvertController.changed()
+            ConvertController.start(getApplication(), id)
+        }
+    }
+
+    /** Deletes a cancelled or failed item's `.part` file and forgets the item. */
     fun discard() = forget(deletePart = true)
 
     /** Needs attention: start the item again from nothing (a new fingerprint and preflight). */
     fun restart() {
+        val source = _state.value.item?.sourceUri?.let(Uri::parse)
         forget(deletePart = true)
-        checkBeforeStart()
+        // After the app was closed the source has to be opened again; Start then checks it.
+        if (_state.value.source != null && _state.value.sourceUri == source) checkBeforeStart() else source?.let(::pickSource)
     }
 
     /** Needs attention: leave the item; its partial output is deleted. */

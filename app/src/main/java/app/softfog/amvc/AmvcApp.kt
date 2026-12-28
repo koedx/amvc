@@ -81,8 +81,11 @@ object AmvcBusyHook : BusyHook {
         val id = ConvertController.running.value ?: return Readiness.Ready
         ConvertController.requestStop(id, StopReason.UPDATE)
         // A checkpoint comes within one picture; allow for a slow decoder start.
-        withTimeoutOrNull(60_000) { ConvertController.running.first { it == null } }
-            ?: return Readiness.Busy("a conversion did not pause")
+        val paused = withTimeoutOrNull(60_000) { ConvertController.running.first { it != id }; true } ?: false
+        if (!paused) {
+            ConvertController.clearStop(id)
+            return Readiness.Busy("a conversion did not pause")
+        }
         pausedItem = id
         return Readiness.Ready
     }

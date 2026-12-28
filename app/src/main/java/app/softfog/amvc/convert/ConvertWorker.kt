@@ -25,6 +25,7 @@ import app.softfog.amvc.engine.job.DeviceInputs
 import app.softfog.amvc.engine.job.JobControl
 import app.softfog.amvc.engine.job.JobOutcome
 import app.softfog.amvc.engine.job.JobSettings
+import app.softfog.amvc.engine.job.ProgressText
 import app.softfog.amvc.engine.job.SourceFingerprint
 import app.softfog.amvc.engine.job.StopReason
 import app.softfog.amvc.engine.media.SourceProbe
@@ -43,7 +44,11 @@ class ConvertWorker(context: Context, params: WorkerParameters) : Worker(context
     private val dao = AmvcDatabase.get(context).dao()
     private val resolver = context.contentResolver
 
-    override fun doWork(): Result {
+    // One conversion at a time in this process: a worker that was replaced or cancelled may still
+    // be on its way to its checkpoint when the next one starts on the same file.
+    override fun doWork(): Result = synchronized(ONE_AT_A_TIME) { if (isStopped) Result.failure() else runItem() }
+
+    private fun runItem(): Result {
         val id = inputData.getLong(KEY_ITEM, -1)
         var item = dao.item(id) ?: return Result.success()
         val job = dao.job(item.jobId) ?: return Result.success()
@@ -52,9 +57,9 @@ class ConvertWorker(context: Context, params: WorkerParameters) : Worker(context
         }
         ConvertController.ensureChannel(applicationContext)
         item = save(item.copy(state = ItemState.RUNNING.name, reason = null, startedUtc = item.startedUtc ?: now()))
-        setForegroundAsync(foregroundInfo(item, "Starting")).get()
         ConvertController.setRunning(id)
         return try {
+            setForegroundAsync(foregroundInfo(item, "Starting")).get()
             convert(item, OutputProfile.ALL.firstOrNull { it.id == job.profileId } ?: OutputProfile.NATIVE,
                 DamagePolicy.valueOf(job.damagePolicy), Uri.parse(job.outputTreeUri), job.conflictPolicy)
         } catch (e: AmvResumeException) {
@@ -62,9 +67,18 @@ class ConvertWorker(context: Context, params: WorkerParameters) : Worker(context
             attention(dao.item(id) ?: item, "the partial output cannot be continued (${e.message}): Restart")
             Result.success()
         } catch (e: Exception) {
+            val latest = dao.item(id) ?: item
+            if (isStopped) {
+                // Stopped while starting: not a failure. Where another worker replaced this one,
+                // that one sets the state next.
+                Log.i(TAG, "item $id stopped while starting: $e")
+                val cancelled = ConvertController.stopFor(id) == StopReason.CANCEL
+                save(latest.copy(state = (if (cancelled) ItemState.CANCELLED else ItemState.PAUSED).name,
+                    reason = if (cancelled) ConvertController.CANCELLED else "paused"))
+                return Result.failure()
+            }
             // Treated like a crash: the next attempt resumes from the last checkpoint.
             Log.e(TAG, "conversion of item $id failed", e)
-            val latest = dao.item(id) ?: item
             if (runAttemptCount < MAX_ATTEMPTS) {
                 save(latest.copy(state = ItemState.INTERRUPTED.name, reason = "${e.javaClass.simpleName}: ${e.message}; retrying"))
                 Result.retry()
@@ -137,15 +151,16 @@ class ConvertWorker(context: Context, params: WorkerParameters) : Worker(context
                 }
                 lastFrames = p.outputFrames
                 lastMs = ms
-                val label = p.hardwareDecoder?.let { "hardware ($it)" } ?: "software (FFmpeg)"
-                ConvertController.publish(LiveProgress(item.id, p, ms, fpsSmoothed, label))
+                ConvertController.publish(LiveProgress(item.id, p, ms, fpsSmoothed))
                 if (ms - lastNotify >= 1000) {
                     lastNotify = ms
-                    val pct = if (p.totalFrames > 0) p.outputFrames * 100 / p.totalFrames else 0
                     try {
                         notifier.notify(notificationId(item.id), ConvertController.notification(applicationContext, item.id,
-                            item.sourceName, "$pct% · %.1f fps · $label".format(fpsSmoothed), p.outputFrames, p.totalFrames, true))
-                    } catch (e: SecurityException) { /* notifications not allowed: the job runs anyway */ }
+                            item.sourceName, ProgressText.notification(p, fpsSmoothed), p.outputFrames, p.totalFrames, true))
+                    } catch (e: RuntimeException) {
+                        // Not allowed, or refused by the system: the job runs on without it.
+                        Log.w(TAG, "progress notification failed", e)
+                    }
                 }
             }
             job.run(item.checkpoint?.toCheckpoint())
@@ -156,7 +171,7 @@ class ConvertWorker(context: Context, params: WorkerParameters) : Worker(context
             is JobOutcome.Stopped -> {
                 val (state, why) = when (outcome.reason) {
                     StopReason.PAUSE -> ItemState.PAUSED to "paused"
-                    StopReason.CANCEL -> ItemState.CANCELLED to "cancelled: Resume or Discard"
+                    StopReason.CANCEL -> ItemState.CANCELLED to ConvertController.CANCELLED
                     StopReason.STORAGE_FULL -> ItemState.PAUSED to "storage full: free some space, then Resume"
                     StopReason.TIME_LIMIT -> ItemState.PAUSED to "Android's 6-hour limit for background conversions: open amvc and Resume"
                     StopReason.UPDATE -> ItemState.PAUSED to "paused for an update"
@@ -224,7 +239,9 @@ class ConvertWorker(context: Context, params: WorkerParameters) : Worker(context
         try {
             NotificationManagerCompat.from(applicationContext).notify(notificationId(item.id) + 1,
                 ConvertController.notification(applicationContext, item.id, item.sourceName, text, 0, 0, false))
-        } catch (e: SecurityException) { /* notifications not allowed */ }
+        } catch (e: RuntimeException) {
+            Log.w(TAG, "notification failed", e)
+        }
     }
 
     private fun foregroundInfo(item: ItemEntity, text: String): ForegroundInfo {
@@ -238,6 +255,7 @@ class ConvertWorker(context: Context, params: WorkerParameters) : Worker(context
         const val KEY_ITEM = "item"
         private const val TAG = "amvc-convert"
         private const val MAX_ATTEMPTS = 3
+        private val ONE_AT_A_TIME = Any()
 
         fun notificationId(itemId: Long) = 10_000 + (itemId % 10_000).toInt() * 2
 

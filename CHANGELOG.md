@@ -19,6 +19,10 @@ starts with its highlights; changes land in Unreleased with the commit that make
 - Bench plans can run whole conversions (`convert`), interrupt them with crashes and pauses, and compare the resumed files; the built-in plan `step6` does this with all test clips, `resume` with six in about 3 minutes.
 
 ### Fixed
+- Conversions from the Convert tab no longer stop after about a second with "UnknownFormatConversionException" (since build 52; bench plans were not affected).
+- An update started during a conversion pauses it as intended; it was always refused with "a conversion did not pause".
+- Resume starts at once after an interrupted attempt instead of waiting for Android's next retry; Pause and Cancel work then too.
+- A failed conversion can be resumed from its last checkpoint, or discarded together with its unfinished file.
 - Resuming a conversion of a transport stream or DVD file (.ts, .vob, .mpg) no longer loses or damages pictures after the resume point; the same could happen now and then with MP4, FLV and AVI files.
 - A resumed conversion of a DVD file no longer ends "with warnings" when nothing was wrong.
 - Sound no longer shifts by up to 1 ms at a resume point (Matroska and WebM).

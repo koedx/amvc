@@ -11,6 +11,8 @@ import androidx.work.ExistingWorkPolicy
 import androidx.work.OneTimeWorkRequestBuilder
 import androidx.work.WorkManager
 import androidx.work.workDataOf
+import app.softfog.amvc.data.AmvcDatabase
+import app.softfog.amvc.data.ItemState
 import app.softfog.amvc.MainActivity
 import app.softfog.amvc.R
 import app.softfog.amvc.engine.job.JobProgress
@@ -27,7 +29,6 @@ data class LiveProgress(
     val elapsedMs: Long,
     /** Output frames per second, smoothed. */
     val fps: Double,
-    val decoderLabel: String,
 )
 
 /**
@@ -39,6 +40,7 @@ object ConvertController {
     const val ACTION_PAUSE = "app.softfog.amvc.PAUSE"
     const val ACTION_CANCEL = "app.softfog.amvc.CANCEL"
     const val EXTRA_ITEM = "item"
+    const val CANCELLED = "cancelled: Resume or Discard"
 
     private val stops = ConcurrentHashMap<Long, StopReason>()
     private val _running = MutableStateFlow<Long?>(null)
@@ -52,17 +54,40 @@ object ConvertController {
 
     fun workName(itemId: Long) = "convert-$itemId"
 
+    /**
+     * Starts or continues an item now. Work already waiting for the item is replaced: after a
+     * failed attempt WorkManager waits 30 s or more, and Resume must not wait with it.
+     */
     fun start(context: Context, itemId: Long) {
+        if (_running.value == itemId) return
         stops.remove(itemId)
         val request = OneTimeWorkRequestBuilder<ConvertWorker>()
             .setInputData(workDataOf(ConvertWorker.KEY_ITEM to itemId))
             .addTag("convert")
             .build()
-        WorkManager.getInstance(context).enqueueUniqueWork(workName(itemId), ExistingWorkPolicy.KEEP, request)
+        WorkManager.getInstance(context).enqueueUniqueWork(workName(itemId), ExistingWorkPolicy.REPLACE, request)
     }
 
     fun requestStop(itemId: Long, reason: StopReason) {
         stops[itemId] = reason
+    }
+
+    /**
+     * Pause or Cancel in any state: a running item stops at its next pair through a checkpoint;
+     * one that only waits (queued, between attempts, not restarted yet) is stopped here. Blocking.
+     */
+    fun stop(context: Context, itemId: Long, reason: StopReason) {
+        requestStop(itemId, reason)
+        if (_running.value == itemId) return
+        WorkManager.getInstance(context).cancelUniqueWork(workName(itemId)).result.get()
+        val dao = AmvcDatabase.get(context).dao()
+        val item = dao.item(itemId) ?: return
+        if (_running.value == itemId || !item.itemState.resumable) return
+        dao.updateItem(
+            if (reason == StopReason.CANCEL) item.copy(state = ItemState.CANCELLED.name, reason = CANCELLED)
+            else item.copy(state = ItemState.PAUSED.name, reason = "paused"),
+        )
+        changed()
     }
 
     internal fun stopFor(itemId: Long): StopReason? = stops[itemId]
@@ -113,9 +138,18 @@ object ConvertController {
 class ConvertActionReceiver : BroadcastReceiver() {
     override fun onReceive(context: Context, intent: Intent) {
         val id = intent.getLongExtra(ConvertController.EXTRA_ITEM, -1)
-        when (intent.action) {
-            ConvertController.ACTION_PAUSE -> ConvertController.requestStop(id, StopReason.PAUSE)
-            ConvertController.ACTION_CANCEL -> ConvertController.requestStop(id, StopReason.CANCEL)
+        val reason = when (intent.action) {
+            ConvertController.ACTION_PAUSE -> StopReason.PAUSE
+            ConvertController.ACTION_CANCEL -> StopReason.CANCEL
+            else -> return
         }
+        val pending = goAsync()
+        Thread {
+            try {
+                ConvertController.stop(context.applicationContext, id, reason)
+            } finally {
+                pending.finish()
+            }
+        }.start()
     }
 }

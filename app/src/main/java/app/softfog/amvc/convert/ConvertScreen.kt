@@ -29,8 +29,8 @@ import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.RadioButton
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
-import androidx.compose.material3.TopAppBar
 import androidx.compose.material3.TextButton
+import androidx.compose.material3.TopAppBar
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -42,10 +42,11 @@ import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
-import app.softfog.amvc.data.ItemState
-import app.softfog.amvc.engine.job.DamagePolicy
 import app.softfog.amvc.AppInfo
 import app.softfog.amvc.bench.OverflowMenu
+import app.softfog.amvc.data.ItemState
+import app.softfog.amvc.engine.job.DamagePolicy
+import app.softfog.amvc.engine.job.ProgressText
 import app.softfog.core.update.ui.UpdateBanner
 
 /** The v0.1 job screen (spec/07-ui.md, Convert tab). */
@@ -133,12 +134,11 @@ private fun ItemCard(state: ConvertUiState, vm: ConvertViewModel, onDiscard: () 
                 LinearProgressIndicator(progress = { frac }, modifier = Modifier.fillMaxWidth())
                 val fpsSource = item.durationUs.takeIf { it > 0 }?.let { p.totalFrames * 1e6 / it } ?: 25.0
                 val remainingS = if (live.fps > 0) ((p.totalFrames - p.outputFrames).coerceAtLeast(0) / live.fps).toLong() else -1
-                Text("%.0f%% · %d of %d frames".format(frac * 100, p.outputFrames, p.totalFrames), style = MaterialTheme.typography.bodySmall)
+                Text(ProgressText.frames(p), style = MaterialTheme.typography.bodySmall)
                 Text("Elapsed ${ConvertWorker.clock(live.elapsedMs * 1000)} · remaining ${if (remainingS >= 0) ConvertWorker.clock(remainingS * 1_000_000) else "estimating…"}",
                     style = MaterialTheme.typography.bodySmall)
-                Text("%.1f fps · %.2f× real time".format(live.fps, live.fps / fpsSource), style = MaterialTheme.typography.bodySmall)
-                Text("%.1f MB of about %.1f MB · %s".format(p.bytesWritten / 1e6, p.projectedBytes / 1e6, live.decoderLabel),
-                    style = MaterialTheme.typography.bodySmall)
+                Text(ProgressText.speed(live.fps, fpsSource), style = MaterialTheme.typography.bodySmall)
+                Text(ProgressText.size(p), style = MaterialTheme.typography.bodySmall)
             }
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 when (st) {
@@ -148,9 +148,9 @@ private fun ItemCard(state: ConvertUiState, vm: ConvertViewModel, onDiscard: () 
                     }
                     ItemState.PAUSED, ItemState.INTERRUPTED -> {
                         Button(onClick = vm::resume) { Text("Resume") }
-                        TextButton(onClick = vm::cancel, enabled = false) { Text("Cancel") }
+                        TextButton(onClick = vm::cancel) { Text("Cancel") }
                     }
-                    ItemState.CANCELLED -> {
+                    ItemState.CANCELLED, ItemState.FAILED -> {
                         Button(onClick = vm::resume) { Text("Resume") }
                         TextButton(onClick = onDiscard) { Text("Discard") }
                     }
@@ -158,7 +158,7 @@ private fun ItemCard(state: ConvertUiState, vm: ConvertViewModel, onDiscard: () 
                         Button(onClick = vm::restart) { Text("Restart") }
                         TextButton(onClick = vm::skip) { Text("Skip") }
                     }
-                    ItemState.DONE, ItemState.DONE_WITH_WARNINGS, ItemState.FAILED -> {
+                    ItemState.DONE, ItemState.DONE_WITH_WARNINGS -> {
                         TextButton(onClick = vm::dismiss) { Text("Dismiss") }
                     }
                 }

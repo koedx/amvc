@@ -45,6 +45,7 @@ Write-ahead logging is requested explicitly because Room's automatic mode falls 
 Long work runs as unique WorkManager work per item, promoted to a foreground service at once, with a progress notification (updated at most once a second) offering Pause and Cancel. Unfinished jobs are rescheduled after a reboot and resume through the path above.
 - Foreground service type: `dataSync` on Android 10 to 14, `mediaProcessing` (meant for media conversion) on Android 15 and later. On Android 15 and later each of these types may run 6 hours in total per 24 hours; the system then calls `Service.onTimeout`, and amvc pauses through the normal path with a notice that opening amvc continues (opening the app resets the limit). The tablet (Android 10) has no limit. amvc does not switch types to get more time.
 - Update installs (softfog core's busy hook): `prepareForInstall` waits until the running item has paused at its next checkpoint; `installAbandoned` enqueues it again (D-066).
+- One conversion runs at a time per process: a replaced or cancelled worker finishes its checkpoint before the next one opens the file. A worker stopped while starting is paused or cancelled, not failed. A progress notification that cannot be shown is logged and never stops the job.
 - Progress reaches the screen through an in-process flow; the database holds durable state only.
 
 ## Partial output detection (batch scan)
