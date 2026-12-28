@@ -151,8 +151,8 @@ class ConvertTabTest {
     private fun <T> read(f: File, block: (ChannelIo) -> T): T = RandomAccessFile(f, "r").use { block(ChannelIo(it.channel)) }
     private fun checkOutput() = read(output) { io ->
         val frames = AmvReader(io).scan().videoChunks
-        assertTrue("$frames frames", frames in 750L..752L)   // 30 s; the sound ends a few ms after the pictures
-        assertNull(AmvVerify.problem(io, AmvParams(160, 128, 25), frames, 30_000_000))
+        assertTrue("$frames frames", frames in 3000L..3003L)   // 2 min; the sound ends a few ms after the pictures
+        assertNull(AmvVerify.problem(io, AmvParams(160, 128, 25), frames, 120_000_000))
     }
     private fun pictures(f: File): List<Int> =
         read(f) { io -> AmvReader(io).let { r -> r.chunks().filter { it.stream == 0 }.map { r.data(it).contentHashCode() }.toList() } }
@@ -162,8 +162,8 @@ class ConvertTabTest {
     @Test
     fun wholeConversion() {
         val id = startFromTab()
-        until("a progress notification") { running(id)?.text()?.contains("fps") == true || state(id).finished }
-        val note = running(id)!!
+        lateinit var note: Notification
+        until("a progress notification") { running(id)?.takeIf { "fps" in it.text() }?.also { note = it } != null }
         assertTrue(note.text(), note.text().matches(Regex("""\d+% · [\d.]+ fps · software \(FFmpeg\)""")))
         assertEquals(listOf("Pause", "Cancel"), note.buttons())
         finish(id)

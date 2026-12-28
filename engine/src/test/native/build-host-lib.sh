@@ -55,8 +55,8 @@ gcc -shared -fPIC -O2 -Wall -Wextra -I"$here/stub" -I"$out/ffmpeg/include" -I"$j
   "$ff/libavformat.a" "$ff/libavcodec.a" "$ff/libswresample.a" "$ff/libavutil.a" -lz -lm -pthread
 ls -l "$out/lib/libamvc.so"
 
-# 30 s with key pictures only every 250 (10.4 s) and B-frames, so a resume has something to catch up.
-ffmpeg -hide_banner -loglevel error -y -f lavfi -i "testsrc2=size=1280x720:rate=24000/1001:duration=30" \
-  -f lavfi -i "sine=frequency=440:sample_rate=48000:duration=30" -c:v libx264 -preset veryfast -bf 3 -g 250 -sc_threshold 0 \
+# 2 min (a fast computer converts 30 s in one, too fast to press Pause), with key pictures only every 250 (10.4 s) and B-frames, so a resume has something to catch up.
+ffmpeg -hide_banner -loglevel error -y -f lavfi -i "testsrc2=size=1280x720:rate=24000/1001:duration=120" \
+  -f lavfi -i "sine=frequency=440:sample_rate=48000:duration=120" -c:v libx264 -preset veryfast -crf 32 -bf 3 -g 250 -sc_threshold 0 \
   -pix_fmt yuv420p -c:a ac3 -metadata:s:a language=eng "$out/clip.mkv"
 ls -l "$out/clip.mkv"
