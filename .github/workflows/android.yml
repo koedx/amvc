@@ -32,8 +32,6 @@ jobs:
   build:
     runs-on: ubuntu-latest
     outputs:
-      name: ${{ steps.apk.outputs.name }}
-      name_v7a: ${{ steps.apk.outputs.name_v7a }}
       version: ${{ steps.apk.outputs.version }}
       signed: ${{ steps.apk.outputs.signed }}
     steps:
@@ -308,8 +306,19 @@ jobs:
 
       - uses: actions/download-artifact@v5
         with:
-          name: ${{ needs.build.outputs.name }}
           path: dist
+          merge-multiple: true
+
+      # Not passed on by build: GitHub drops a job output that contains a secret's text, and the
+      # signing key's alias can be part of these names.
+      - name: Name the APKs
+        id: apk
+        run: |
+          base="amvc-${{ needs.build.outputs.version }}-${GITHUB_SHA::7}"
+          ls -l dist
+          test -f "dist/$base.apk" && test -f "dist/$base-armeabi-v7a.apk" && test -f dist/amvc-encode-check-armeabi-v7a.tar.xz
+          echo "name=$base.apk" >> "$GITHUB_OUTPUT"
+          echo "name_v7a=$base-armeabi-v7a.apk" >> "$GITHUB_OUTPUT"
 
       - name: Publish dev pre-release
         id: dev
@@ -334,7 +343,7 @@ jobs:
           notes=$(python3 softfog/tools/release_notes.py dev --changelog CHANGELOG.md --version "${{ needs.build.outputs.version }}" <<< "$commits")
           notes+=$'\n'"Development build of ${GITHUB_SHA::7} (v${{ needs.build.outputs.version }}), workflow run ${GITHUB_RUN_NUMBER}. Install or update with: apd upgrade amvc"$'\n\n'"amvc is MIT licensed. It contains FFmpeg ${FFMPEG_VERSION} (LGPL 2.1 or later) and dav1d ${DAV1D_VERSION} (BSD 2-Clause), linked statically; license texts and source locations are in the APK under assets/licenses/ and in this repository."
           printf '%s\n' "$notes"
-          files=("dist/${{ needs.build.outputs.name }}" "dist/${{ needs.build.outputs.name_v7a }}" dist/amvc-encode-check-armeabi-v7a.tar.xz)
+          files=("dist/${{ steps.apk.outputs.name }}" "dist/${{ steps.apk.outputs.name_v7a }}" dist/amvc-encode-check-armeabi-v7a.tar.xz)
           if gh release view "$tag" >/dev/null 2>&1; then
             # A re-run of the same workflow run: same tag, assets and notes replaced.
             gh release upload "$tag" "${files[@]}" --clobber
@@ -369,7 +378,7 @@ jobs:
           fi
           notes=$(python3 softfog/tools/release_notes.py stable --changelog CHANGELOG.md --version "${{ needs.build.outputs.version }}")
           notes+=$'\n'"amvc ${{ needs.build.outputs.version }}, built from the tag (workflow run ${GITHUB_RUN_NUMBER}; no dev build of ${GITHUB_SHA::7} was left to promote)."$'\n\n'"amvc is MIT licensed. It contains FFmpeg ${FFMPEG_VERSION} (LGPL 2.1 or later) and dav1d ${DAV1D_VERSION} (BSD 2-Clause), linked statically; license texts and source locations are in the APK under assets/licenses/ and in this repository."
-          gh release create "${GITHUB_REF_NAME}" "dist/${{ needs.build.outputs.name }}" "dist/${{ needs.build.outputs.name_v7a }}" \
+          gh release create "${GITHUB_REF_NAME}" "dist/${{ steps.apk.outputs.name }}" "dist/${{ steps.apk.outputs.name_v7a }}" \
             --verify-tag --latest --title "amvc ${{ needs.build.outputs.version }}" --notes "$notes"
 
   # Update patches for apd (koedx/apkdelta docs/design.md "Release patches"): bsdiff from the older dev
