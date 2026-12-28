@@ -1,5 +1,6 @@
 package app.softfog.amvc.convert
 
+import android.app.Notification
 import android.content.Context
 import android.content.pm.ServiceInfo
 import android.net.Uri
@@ -119,7 +120,6 @@ class ConvertWorker(context: Context, params: WorkerParameters) : Worker(context
         var lastFrames = -1L
         var lastMs = 0L
         var lastNotify = 0L
-        val notifier = NotificationManagerCompat.from(applicationContext)
 
         val outcome = resolver.openFileDescriptor(partUri, "rw")!!.use { pfd ->
             val control = object : JobControl {
@@ -154,12 +154,9 @@ class ConvertWorker(context: Context, params: WorkerParameters) : Worker(context
                 ConvertController.publish(LiveProgress(item.id, p, ms, fpsSmoothed))
                 if (ms - lastNotify >= 1000) {
                     lastNotify = ms
-                    try {
-                        notifier.notify(notificationId(item.id), ConvertController.notification(applicationContext, item.id,
-                            item.sourceName, ProgressText.notification(p, fpsSmoothed), p.outputFrames, p.totalFrames, true))
-                    } catch (e: RuntimeException) {
-                        // Not allowed, or refused by the system: the job runs on without it.
-                        Log.w(TAG, "progress notification failed", e)
+                    show(notificationId(item.id)) {
+                        ConvertController.notification(applicationContext, item.id, item.sourceName,
+                            ProgressText.notification(p, fpsSmoothed), p.outputFrames, p.totalFrames, true)
                     }
                 }
             }
@@ -235,10 +232,16 @@ class ConvertWorker(context: Context, params: WorkerParameters) : Worker(context
         return item
     }
 
-    private fun notifyEnd(item: ItemEntity, text: String) {
+    private fun notifyEnd(item: ItemEntity, text: String) = show(notificationId(item.id) + 1) {
+        ConvertController.notification(applicationContext, item.id, item.sourceName, text, 0, 0, false)
+    }
+
+    /** Shows a notification; whatever goes wrong with it, the job runs on without it. */
+    private fun show(id: Int, build: () -> Notification) {
         try {
-            NotificationManagerCompat.from(applicationContext).notify(notificationId(item.id) + 1,
-                ConvertController.notification(applicationContext, item.id, item.sourceName, text, 0, 0, false))
+            NotificationManagerCompat.from(applicationContext).notify(id, build())
+        } catch (e: SecurityException) {
+            Log.i(TAG, "notifications are not allowed: ${e.message}")
         } catch (e: RuntimeException) {
             Log.w(TAG, "notification failed", e)
         }
