@@ -5,7 +5,11 @@ import java.nio.ByteBuffer
 
 // Deterministic stand-ins for the decoders and encoders, shared by the job and trial tests.
 
-/** Pictures with a key frame every [gop]; a corrupt picture counts one decode error, as the readers do. */
+/**
+ * Pictures with a key frame every [gop]. After a seek every other picture before the target is
+ * left out, as software does with those no other needs. A corrupt picture counts one decode error,
+ * as the readers do.
+ */
 internal class FakeVideo(val pics: List<JobPicture>, val gop: Int = 12, val crashAt: Int = -1) : VideoInput {
     var i = 0
     var skipBefore = Long.MIN_VALUE
@@ -15,7 +19,7 @@ internal class FakeVideo(val pics: List<JobPicture>, val gop: Int = 12, val cras
     override fun next(): JobPicture? {
         while (i < pics.size) {
             val p = pics[i++]
-            if (p.ptsUs < skipBefore) continue
+            if (p.ptsUs < skipBefore && i % 2 == 0) continue
             if (returned++ == crashAt) throw IllegalStateException("simulated crash")
             if (p.corrupt) errors++
             current = p

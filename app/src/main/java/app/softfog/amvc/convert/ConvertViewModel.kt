@@ -198,13 +198,7 @@ class ConvertViewModel(app: Application) : AndroidViewModel(app) {
     /** Continues from the last checkpoint, a failed item too: its attempts count from nothing again. */
     fun resume() {
         val id = _state.value.item?.id ?: return
-        viewModelScope.launch(Dispatchers.IO) {
-            if (ConvertController.running.value == id) return@launch
-            val item = dao.item(id)?.takeIf { it.itemState.resumable || it.itemState == ItemState.FAILED } ?: return@launch
-            dao.updateItem(item.copy(state = ItemState.QUEUED.name, reason = null))
-            ConvertController.changed()
-            ConvertController.start(getApplication(), id)
-        }
+        viewModelScope.launch(Dispatchers.IO) { ConvertController.resume(getApplication(), id) }
     }
 
     /** Deletes a cancelled or failed item's `.part` file and forgets the item. */
@@ -231,6 +225,7 @@ class ConvertViewModel(app: Application) : AndroidViewModel(app) {
             withContext(Dispatchers.IO) {
                 if (deletePart) item.partUri?.let { runCatching { DocumentsContract.deleteDocument(app.contentResolver, Uri.parse(it)) } }
                 dao.deleteJob(item.jobId)
+                ConvertController.clearStopped(app, item.id)
             }
             ConvertController.changed()
         }

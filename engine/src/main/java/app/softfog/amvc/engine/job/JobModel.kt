@@ -16,7 +16,10 @@ interface VideoInput : AutoCloseable {
     /** Scales and encodes the current picture into [out] (position 0, limit = size); returns the size. */
     fun encode(out: ByteBuffer): Int
 
-    /** Continues from the key frame at or before [us]; pictures before [us] are skipped. */
+    /**
+     * Continues from the key picture at or before [us]. The pictures before [us] may come first
+     * (not necessarily all of them); the job drops them.
+     */
     fun seek(us: Long)
 
     /** A buffer that holds any encoded picture. */
@@ -132,6 +135,8 @@ data class JobProgress(
     val projectedBytes: Long,
     val hardwareDecoder: String?,
     val counters: JobCounters,
+    /** After a resume, until the decoder is back where the output stopped: 0..1. Else null. */
+    val catchUp: Double? = null,
 )
 
 sealed interface JobOutcome {

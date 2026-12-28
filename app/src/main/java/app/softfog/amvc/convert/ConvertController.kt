@@ -1,25 +1,29 @@
 package app.softfog.amvc.convert
 
+import android.app.Notification
 import android.app.NotificationChannel
 import android.app.NotificationManager
 import android.app.PendingIntent
 import android.content.BroadcastReceiver
 import android.content.Context
 import android.content.Intent
+import android.util.Log
 import androidx.core.app.NotificationCompat
+import androidx.core.app.NotificationManagerCompat
 import androidx.work.ExistingWorkPolicy
 import androidx.work.OneTimeWorkRequestBuilder
 import androidx.work.WorkManager
 import androidx.work.workDataOf
-import app.softfog.amvc.data.AmvcDatabase
-import app.softfog.amvc.data.ItemState
 import app.softfog.amvc.MainActivity
 import app.softfog.amvc.R
+import app.softfog.amvc.data.AmvcDatabase
+import app.softfog.amvc.data.ItemEntity
+import app.softfog.amvc.data.ItemState
 import app.softfog.amvc.engine.job.JobProgress
 import app.softfog.amvc.engine.job.StopReason
+import java.util.concurrent.ConcurrentHashMap
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
-import java.util.concurrent.ConcurrentHashMap
 
 /** What the Convert tab shows of the running item (in-process; the database holds durable state). */
 data class LiveProgress(
@@ -39,9 +43,11 @@ object ConvertController {
     const val CHANNEL = "convert"
     const val ACTION_PAUSE = "app.softfog.amvc.PAUSE"
     const val ACTION_CANCEL = "app.softfog.amvc.CANCEL"
+    const val ACTION_RESUME = "app.softfog.amvc.RESUME"
     const val EXTRA_ITEM = "item"
     const val CANCELLED = "cancelled: Resume or Discard"
 
+    private const val TAG = "amvc-convert"
     private val stops = ConcurrentHashMap<Long, StopReason>()
     private val _running = MutableStateFlow<Long?>(null)
     private val _live = MutableStateFlow<LiveProgress?>(null)
@@ -68,6 +74,16 @@ object ConvertController {
         WorkManager.getInstance(context).enqueueUniqueWork(workName(itemId), ExistingWorkPolicy.REPLACE, request)
     }
 
+    /** Resume from the tab or a notification; a failed item too: its attempts count from nothing again. Blocking. */
+    fun resume(context: Context, itemId: Long) {
+        if (_running.value == itemId) return
+        val dao = AmvcDatabase.get(context).dao()
+        val item = dao.item(itemId)?.takeIf { it.itemState.resumable || it.itemState == ItemState.FAILED } ?: return
+        dao.updateItem(item.copy(state = ItemState.QUEUED.name, reason = null))
+        changed()
+        start(context, itemId)
+    }
+
     fun requestStop(itemId: Long, reason: StopReason) {
         stops[itemId] = reason
     }
@@ -83,11 +99,37 @@ object ConvertController {
         val dao = AmvcDatabase.get(context).dao()
         val item = dao.item(itemId) ?: return
         if (_running.value == itemId || !item.itemState.resumable) return
-        dao.updateItem(
-            if (reason == StopReason.CANCEL) item.copy(state = ItemState.CANCELLED.name, reason = CANCELLED)
-            else item.copy(state = ItemState.PAUSED.name, reason = "paused"),
-        )
+        val stopped = if (reason == StopReason.CANCEL) item.copy(state = ItemState.CANCELLED.name, reason = CANCELLED)
+            else item.copy(state = ItemState.PAUSED.name, reason = "paused")
+        dao.updateItem(stopped)
         changed()
+        showStopped(context, stopped, reason)
+    }
+
+    /**
+     * The quiet notification of an item that stopped or finished. After a pause it offers Resume
+     * and Cancel, except where Resume can't work from here: during an update, and at Android's
+     * time limit, which only opening the app resets.
+     */
+    fun showStopped(context: Context, item: ItemEntity, reason: StopReason?) {
+        val buttons = if (reason == StopReason.PAUSE || reason == StopReason.STORAGE_FULL) Buttons.PAUSED else Buttons.NONE
+        show(context, stoppedId(item.id)) { notification(context, item.id, item.sourceName, item.reason.orEmpty(), 0, 0, buttons) }
+    }
+
+    /** Removes the notification of [showStopped]: the item runs again, or is gone. */
+    fun clearStopped(context: Context, itemId: Long) = NotificationManagerCompat.from(context).cancel(stoppedId(itemId))
+
+    private fun stoppedId(itemId: Long) = ConvertWorker.notificationId(itemId) + 1
+
+    /** Shows a notification; whatever goes wrong with it, the job runs on without it. */
+    internal fun show(context: Context, id: Int, build: () -> Notification) {
+        try {
+            NotificationManagerCompat.from(context).notify(id, build())
+        } catch (e: SecurityException) {
+            Log.i(TAG, "notifications are not allowed: ${e.message}")
+        } catch (e: RuntimeException) {
+            Log.w(TAG, "notification failed", e)
+        }
     }
 
     internal fun stopFor(itemId: Long): StopReason? = stops[itemId]
@@ -104,49 +146,54 @@ object ConvertController {
         }
     }
 
-    /** The ongoing notification: progress, Pause and Cancel. */
-    fun notification(context: Context, itemId: Long, title: String, text: String, done: Long, total: Long, ongoing: Boolean) =
+    enum class Buttons { RUNNING, PAUSED, NONE }
+
+    /** One item's notification; the ongoing one ([Buttons.RUNNING]) also has the progress bar. */
+    fun notification(context: Context, itemId: Long, title: String, text: String, done: Long, total: Long, buttons: Buttons): Notification =
         NotificationCompat.Builder(context, CHANNEL)
             .setSmallIcon(R.drawable.ic_launcher_foreground)
             .setContentTitle(title)
             .setContentText(text)
             .setOnlyAlertOnce(true)
-            .setOngoing(ongoing)
+            .setOngoing(buttons == Buttons.RUNNING)
             .setContentIntent(
                 PendingIntent.getActivity(context, 0, Intent(context, MainActivity::class.java)
                     .addFlags(Intent.FLAG_ACTIVITY_SINGLE_TOP), PendingIntent.FLAG_IMMUTABLE),
             )
             .apply {
-                if (ongoing) {
+                if (buttons == Buttons.RUNNING) {
                     setProgress(total.coerceIn(1, Int.MAX_VALUE.toLong()).toInt(), done.coerceAtMost(Int.MAX_VALUE.toLong()).toInt(), total <= 0)
                     addAction(0, "Pause", action(context, ACTION_PAUSE, itemId))
-                    addAction(0, "Cancel", action(context, ACTION_CANCEL, itemId))
                 }
+                if (buttons == Buttons.PAUSED) addAction(0, "Resume", action(context, ACTION_RESUME, itemId))
+                if (buttons != Buttons.NONE) addAction(0, "Cancel", action(context, ACTION_CANCEL, itemId))
             }
             .build()
 
     private fun action(context: Context, action: String, itemId: Long): PendingIntent =
         PendingIntent.getBroadcast(
-            context, (itemId * 2 + if (action == ACTION_PAUSE) 0 else 1).toInt(),
+            context, itemId.toInt(),   // intents with different actions are told apart by the action
             Intent(context, ConvertActionReceiver::class.java).setAction(action).putExtra(EXTRA_ITEM, itemId),
             PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT,
         )
 
 }
 
-/** Notification actions: Pause and Cancel stop at the next pair through a checkpoint. */
+/** Notification buttons: Pause, Cancel and Resume do what the tab's buttons do. */
 class ConvertActionReceiver : BroadcastReceiver() {
     override fun onReceive(context: Context, intent: Intent) {
         val id = intent.getLongExtra(ConvertController.EXTRA_ITEM, -1)
-        val reason = when (intent.action) {
-            ConvertController.ACTION_PAUSE -> StopReason.PAUSE
-            ConvertController.ACTION_CANCEL -> StopReason.CANCEL
+        val app = context.applicationContext
+        val act: () -> Unit = when (intent.action) {
+            ConvertController.ACTION_PAUSE -> { { ConvertController.stop(app, id, StopReason.PAUSE) } }
+            ConvertController.ACTION_CANCEL -> { { ConvertController.stop(app, id, StopReason.CANCEL) } }
+            ConvertController.ACTION_RESUME -> { { ConvertController.resume(app, id) } }
             else -> return
         }
         val pending = goAsync()
         Thread {
             try {
-                ConvertController.stop(context.applicationContext, id, reason)
+                act()
             } finally {
                 pending.finish()
             }

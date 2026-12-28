@@ -14,6 +14,8 @@ starts with its highlights; changes land in Unreleased with the commit that make
 
 ### Added
 - Convert tab beside Bench (bottom bar, or a rail on wide screens): one source file, an output folder, the damaged-source choice, and a check before starting (audio track, an existing output, decoder, space needed against free space) (D-068).
+- After a resume, "Catching up" with its progress until the output goes on, on the tab and in the notification; Pause and Cancel work meanwhile.
+- A paused conversion's notification offers Resume and Cancel.
 - Conversions run in the background with a notification showing progress, Pause and Cancel; they continue after a reboot or a crash from their last checkpoint (D-068).
 - An update waits until a running conversion has paused, and the conversion continues afterwards.
 - Bench plans can run whole conversions (`convert`), interrupt them with crashes and pauses, and compare the resumed files; the built-in plan `step6` does this with all test clips, `resume` with six in about 3 minutes.
@@ -30,6 +32,7 @@ starts with its highlights; changes land in Unreleased with the commit that make
 - Converting into a folder that can't rename files (Termux's) no longer fails at the very end.
 
 ### Changed
+- Resuming gets back to its place faster with software decoding: pictures that no other picture needs are skipped on the way.
 - Every bench run reports its own memory peak, and the memory left at its end.
 - softfog core 0.9.0: the version line on the main screens shows the build number; after an update amvc tries to reopen by itself; updates can install without Android's confirmation when Shizuku is running (switch on the update card); an update installed over adb pauses a running conversion first.
 - softfog core 0.6.0: after allowing installs in Android's setting, one tap continues the update, even if Android closed the app meanwhile; leftover files of an unfinished update are removed at startup; an update can no longer hang (getting ready gives up after 30 seconds; while Android's confirmation is awaited it can be reopened or cancelled); the update card and notifications show how much a delta update saves; About no longer links to the source repository.

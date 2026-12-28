@@ -91,6 +91,31 @@ class ConvertJobTest {
     }
 
     @Test
+    fun catchingUpIsShownAndCanBeStopped() {
+        val whole = tmp.newFile()
+        straight(whole, FakeInputs(params, mixed, mixedAudio), 40_000_000)
+        val f = tmp.newFile()
+        val seen = mutableListOf<JobProgress>()
+        fun run(stopAt: Set<Int>, from: JobCheckpoint?): JobOutcome = withIo(f) {
+            seen.clear()
+            ConvertJob(params, JobSettings(40_000_000, checkpointSeconds = 2, progressIntervalMs = 0), FakeInputs(params, mixed, mixedAudio),
+                it, {}, Control(stopAt), onProgress = seen::add).run(from)
+        }
+        val first = (run(setOf(142), null) as JobOutcome.Stopped).checkpoint   // 11 pictures after a key frame
+        assertTrue(seen.all { it.catchUp == null })
+        val again = (run(setOf(3), first) as JobOutcome.Stopped).checkpoint
+        assertTrue(seen.size >= 3 && seen.all { it.catchUp != null && it.outputFrames == first.muxer.videoFrames })
+        assertEquals(first.copy(counters = again.counters), again)
+        assertTrue(run(emptySet(), again) is JobOutcome.Finished)
+        val shown = seen.mapNotNull { it.catchUp }
+        assertEquals(0.0, shown.first(), 0.0)
+        assertEquals(1.0, shown.last(), 0.0)
+        assertEquals(shown.sorted(), shown)
+        assertTrue(seen.dropWhile { it.catchUp != null }.all { it.catchUp == null })
+        assertArrayEquals(whole.readBytes(), f.readBytes())
+    }
+
+    @Test
     fun crashAfterACheckpointResumesFromIt() {
         val whole = tmp.newFile()
         straight(whole, FakeInputs(params, mixed, mixedAudio), 40_000_000)

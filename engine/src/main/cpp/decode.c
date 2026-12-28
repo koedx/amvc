@@ -322,6 +322,8 @@ struct AmvVideoReader {
     int have_frame;
     int64_t errors;
     int64_t last_pts_us, last_dur_us;
+    int64_t catch_up_us;      // software: before this time only pictures that others need are decoded
+    int64_t target_us, key_us, errors_at_seek;   // the last seek: its target and the key picture found
     AmvScaler *scaler;
     AmvScaleConfig cfg;
     int cfg_neon;
@@ -347,7 +349,7 @@ int amv_vr_open(AmvVideoReader **pr, int fd, const char *path, int stream, int m
     AmvVideoReader *r = av_mallocz(sizeof(*r));
     if (!r) return AVERROR(ENOMEM);
     r->mode = mode;
-    r->last_pts_us = AV_NOPTS_VALUE;
+    r->last_pts_us = r->catch_up_us = AV_NOPTS_VALUE;
     int ret = open_input(&r->fmt, fd, path);
     if (ret < 0) goto fail;
     ret = r->stream = pick_stream(r->fmt, stream, AVMEDIA_TYPE_VIDEO);
@@ -481,6 +483,29 @@ static void fill_info(AmvVideoReader *r, AmvFrameInfo *info) {
     }
 }
 
+// Sends r->pkt to the decoder. After a seek, pictures well before the target are only decoded for
+// those that follow, so the ones nothing refers to (most B-frames) are skipped. A packet without
+// a display time is always decoded.
+static int send_packet(AmvVideoReader *r) {
+    int64_t t = r->pkt->pts != AV_NOPTS_VALUE ? to_us(r->pkt->pts, r->st->time_base) : AV_NOPTS_VALUE;
+    int skip = r->catch_up_us != AV_NOPTS_VALUE && t != AV_NOPTS_VALUE && t < r->catch_up_us;
+    r->dec->skip_frame = skip ? AVDISCARD_NONREF : AVDISCARD_DEFAULT;
+    return avcodec_send_packet(r->dec, r->pkt);
+}
+
+static int seek_to_key(AmvVideoReader *r, int64_t us);
+
+// A decoder patches damaged pictures from their neighbours, so with some skipped it would patch
+// them differently than an uninterrupted run did. Damage between the key picture and the target
+// therefore means catching up once more with nothing skipped. (Errors on pictures shown before
+// the key picture are normal: those refer to pictures before it.)
+static int damaged_catch_up(AmvVideoReader *r) {
+    if (r->catch_up_us == AV_NOPTS_VALUE) return 0;
+    if (r->last_pts_us >= r->target_us) { r->catch_up_us = AV_NOPTS_VALUE; return 0; }
+    if (r->last_pts_us < r->key_us) { r->errors_at_seek = r->errors; return 0; }
+    return r->errors > r->errors_at_seek;
+}
+
 int amv_vr_next_frame(AmvVideoReader *r, AmvFrameInfo *info) {
     if (r->mode != AMV_VR_SOFTWARE) return AVERROR(EINVAL);
     av_frame_unref(r->frame);
@@ -491,6 +516,10 @@ int amv_vr_next_frame(AmvVideoReader *r, AmvFrameInfo *info) {
         if (ret == 0) {
             r->have_frame = 1;
             fill_info(r, info);
+            if (damaged_catch_up(r)) {
+                if ((ret = seek_to_key(r, r->target_us)) < 0) return ret;
+                continue;
+            }
             return 0;
         }
         if (ret == AVERROR_EOF) return AVERROR_EOF;
@@ -500,7 +529,7 @@ int amv_vr_next_frame(AmvVideoReader *r, AmvFrameInfo *info) {
             continue;
         }
         if (r->send_pending) {
-            ret = avcodec_send_packet(r->dec, r->pkt);
+            ret = send_packet(r);
             if (ret == AVERROR(EAGAIN)) continue;
             r->send_pending = 0;
             if (ret < 0) r->errors++;
@@ -517,7 +546,7 @@ int amv_vr_next_frame(AmvVideoReader *r, AmvFrameInfo *info) {
             r->demux_eof = 1;
             continue;
         }
-        ret = avcodec_send_packet(r->dec, r->pkt);
+        ret = send_packet(r);
         if (ret == AVERROR(EAGAIN)) { r->send_pending = 1; continue; }
         if (ret < 0) r->errors++;
         av_packet_unref(r->pkt);
@@ -597,7 +626,7 @@ static int hold_key(AmvVideoReader *r, int64_t us) {
 // index of key pictures (MPEG-TS, MPEG-PS) seeks to any packet, and MP4 seeks by decoding time,
 // so the key picture it finds can be shown after the target. So: check what the seek landed on,
 // and go back further (0.5 s, 1 s, 2 s, ...) until a key picture fits or the file starts.
-int amv_vr_seek(AmvVideoReader *r, int64_t us) {
+static int seek_to_key(AmvVideoReader *r, int64_t us) {
     int64_t start = r->st->start_time != AV_NOPTS_VALUE ? to_us(r->st->start_time, r->st->time_base)
                   : r->fmt->start_time != AV_NOPTS_VALUE ? r->fmt->start_time : 0;
     for (int64_t back = 0;; back = back ? 2 * back : AV_TIME_BASE / 2) {
@@ -621,6 +650,18 @@ int amv_vr_seek(AmvVideoReader *r, int64_t us) {
     r->have_frame = r->packet_pending = r->send_pending = 0;
     r->demux_eof = r->decoder_eof_sent = r->bsf_eof_sent = 0;
     r->last_pts_us = AV_NOPTS_VALUE;
+    r->catch_up_us = AV_NOPTS_VALUE;
+    return 0;
+}
+
+int amv_vr_seek(AmvVideoReader *r, int64_t us) {
+    int ret = seek_to_key(r, us);
+    if (ret < 0) return ret;
+    r->target_us = us;
+    r->key_us = r->have_held && r->held->pts != AV_NOPTS_VALUE ? to_us(r->held->pts, r->st->time_base) : AV_NOPTS_VALUE;
+    r->errors_at_seek = r->errors;
+    // Half a second of margin: a picture's own time can differ a little from its packet's.
+    r->catch_up_us = us - AV_TIME_BASE / 2;
     return 0;
 }
 

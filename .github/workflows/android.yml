@@ -20,17 +20,22 @@ on:
   workflow_dispatch:
 
 permissions:
-  contents: write
+  contents: read
 
 concurrency:
   group: android-${{ github.ref }}
   cancel-in-progress: true
 
+# build and convert-tab run side by side; publish waits for both and is the only job that may
+# write to the repository.
 jobs:
   build:
     runs-on: ubuntu-latest
     outputs:
-      dev_tag: ${{ steps.dev.outputs.tag }}
+      name: ${{ steps.apk.outputs.name }}
+      name_v7a: ${{ steps.apk.outputs.name_v7a }}
+      version: ${{ steps.apk.outputs.version }}
+      signed: ${{ steps.apk.outputs.signed }}
     steps:
       - uses: actions/checkout@v5
         with:
@@ -191,6 +196,7 @@ jobs:
           echo "name=$base.apk" >> "$GITHUB_OUTPUT"
           echo "name_v7a=$base-armeabi-v7a.apk" >> "$GITHUB_OUTPUT"
           echo "version=$version" >> "$GITHUB_OUTPUT"
+          [ -z "$AMVC_KEYSTORE_PATH" ] || echo "signed=true" >> "$GITHUB_OUTPUT"
 
       - name: Report APK size
         env:
@@ -233,10 +239,81 @@ jobs:
           path: |
             dist/${{ steps.apk.outputs.name }}
             dist/${{ steps.apk.outputs.name_v7a }}
+            dist/amvc-encode-check-armeabi-v7a.tar.xz
+
+      - name: Remove signing key
+        if: always()
+        run: rm -fv "$RUNNER_TEMP/amvc-release.jks"
+
+  # The Convert tab in a simulated Android 10, with the real worker, database and native library
+  # (app/src/test/.../ConvertTabTest.kt). FFmpeg is built for the runner itself, and cached.
+  convert-tab:
+    runs-on: ubuntu-latest
+    env:
+      AMVC_HOST_LIB: ${{ github.workspace }}/engine/build/host-lib
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          submodules: true
+
+      - uses: actions/setup-java@v5
+        with:
+          distribution: temurin
+          java-version: "17"
+
+      - uses: gradle/actions/setup-gradle@v5
+
+      - name: Restore FFmpeg for the runner
+        id: host-cache
+        uses: actions/cache/restore@v4
+        with:
+          path: engine/build/host-lib/ffmpeg
+          key: host-ffmpeg-${{ runner.os }}-${{ hashFiles('engine/ffmpeg/versions.env', 'engine/ffmpeg/components.sh', 'engine/src/test/native/build-host-lib.sh') }}
+
+      - name: Build libamvc.so for the runner
+        run: |
+          sudo apt-get update -q > /dev/null
+          sudo apt-get install -y -q ffmpeg zlib1g-dev > /dev/null
+          engine/src/test/native/build-host-lib.sh "$AMVC_HOST_LIB"
+
+      - name: Save FFmpeg for the runner
+        if: steps.host-cache.outputs.cache-hit != 'true'
+        uses: actions/cache/save@v4
+        with:
+          path: engine/build/host-lib/ffmpeg
+          key: ${{ steps.host-cache.outputs.cache-primary-key }}
+
+      - name: Convert tab test
+        run: ./gradlew --no-daemon :app:testDebugUnitTest
+
+      # A skipped test must not look like a passed one.
+      - name: Every scenario ran
+        run: |
+          f=app/build/test-results/testDebugUnitTest/TEST-app.softfog.amvc.convert.ConvertTabTest.xml
+          head -n2 "$f"
+          grep -qE '<testsuite [^>]*tests="[1-9][0-9]*" skipped="0"' "$f"
+
+  publish:
+    needs: [build, convert-tab]
+    if: needs.build.outputs.signed == 'true'
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    outputs:
+      dev_tag: ${{ steps.dev.outputs.tag }}
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          submodules: true
+
+      - uses: actions/download-artifact@v5
+        with:
+          name: ${{ needs.build.outputs.name }}
+          path: dist
 
       - name: Publish dev pre-release
         id: dev
-        if: (github.event_name == 'push' || github.event_name == 'workflow_dispatch') && github.ref == 'refs/heads/main' && env.AMVC_KEYSTORE_PATH != ''
+        if: (github.event_name == 'push' || github.event_name == 'workflow_dispatch') && github.ref == 'refs/heads/main' && needs.build.outputs.signed == 'true'
         env:
           GH_TOKEN: ${{ github.token }}
           KEEP_DEV: "5"
@@ -254,10 +331,10 @@ jobs:
               --jq '.commits[] | "\(.sha) \(.commit.message | split("\n")[0])"' 2>/dev/null | tac || true)
           fi
           echo "Notes: commits since ${prev:-no earlier dev build}"
-          notes=$(python3 softfog/tools/release_notes.py dev --changelog CHANGELOG.md --version "${{ steps.apk.outputs.version }}" <<< "$commits")
-          notes+=$'\n'"Development build of ${GITHUB_SHA::7} (v${{ steps.apk.outputs.version }}), workflow run ${GITHUB_RUN_NUMBER}. Install or update with: apd upgrade amvc"$'\n\n'"amvc is MIT licensed. It contains FFmpeg ${FFMPEG_VERSION} (LGPL 2.1 or later) and dav1d ${DAV1D_VERSION} (BSD 2-Clause), linked statically; license texts and source locations are in the APK under assets/licenses/ and in this repository."
+          notes=$(python3 softfog/tools/release_notes.py dev --changelog CHANGELOG.md --version "${{ needs.build.outputs.version }}" <<< "$commits")
+          notes+=$'\n'"Development build of ${GITHUB_SHA::7} (v${{ needs.build.outputs.version }}), workflow run ${GITHUB_RUN_NUMBER}. Install or update with: apd upgrade amvc"$'\n\n'"amvc is MIT licensed. It contains FFmpeg ${FFMPEG_VERSION} (LGPL 2.1 or later) and dav1d ${DAV1D_VERSION} (BSD 2-Clause), linked statically; license texts and source locations are in the APK under assets/licenses/ and in this repository."
           printf '%s\n' "$notes"
-          files=("dist/${{ steps.apk.outputs.name }}" "dist/${{ steps.apk.outputs.name_v7a }}" dist/amvc-encode-check-armeabi-v7a.tar.xz)
+          files=("dist/${{ needs.build.outputs.name }}" "dist/${{ needs.build.outputs.name_v7a }}" dist/amvc-encode-check-armeabi-v7a.tar.xz)
           if gh release view "$tag" >/dev/null 2>&1; then
             # A re-run of the same workflow run: same tag, assets and notes replaced.
             gh release upload "$tag" "${files[@]}" --clobber
@@ -282,32 +359,28 @@ jobs:
 
       # Only when release.yml found no dev build of the tagged commit to promote (D-066).
       - name: Publish tagged release
-        if: startsWith(github.ref, 'refs/tags/v') && env.AMVC_KEYSTORE_PATH != ''
+        if: startsWith(github.ref, 'refs/tags/v') && needs.build.outputs.signed == 'true'
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
           source engine/ffmpeg/versions.env
-          if [ "v${{ steps.apk.outputs.version }}" != "$GITHUB_REF_NAME" ]; then
-            echo "::error::Tag $GITHUB_REF_NAME doesn't match appVersion ${{ steps.apk.outputs.version }}"; exit 1
+          if [ "v${{ needs.build.outputs.version }}" != "$GITHUB_REF_NAME" ]; then
+            echo "::error::Tag $GITHUB_REF_NAME doesn't match appVersion ${{ needs.build.outputs.version }}"; exit 1
           fi
-          notes=$(python3 softfog/tools/release_notes.py stable --changelog CHANGELOG.md --version "${{ steps.apk.outputs.version }}")
-          notes+=$'\n'"amvc ${{ steps.apk.outputs.version }}, built from the tag (workflow run ${GITHUB_RUN_NUMBER}; no dev build of ${GITHUB_SHA::7} was left to promote)."$'\n\n'"amvc is MIT licensed. It contains FFmpeg ${FFMPEG_VERSION} (LGPL 2.1 or later) and dav1d ${DAV1D_VERSION} (BSD 2-Clause), linked statically; license texts and source locations are in the APK under assets/licenses/ and in this repository."
-          gh release create "${GITHUB_REF_NAME}" "dist/${{ steps.apk.outputs.name }}" "dist/${{ steps.apk.outputs.name_v7a }}" \
-            --verify-tag --latest --title "amvc ${{ steps.apk.outputs.version }}" --notes "$notes"
-
-      - name: Remove signing key
-        if: always()
-        run: rm -fv "$RUNNER_TEMP/amvc-release.jks"
+          notes=$(python3 softfog/tools/release_notes.py stable --changelog CHANGELOG.md --version "${{ needs.build.outputs.version }}")
+          notes+=$'\n'"amvc ${{ needs.build.outputs.version }}, built from the tag (workflow run ${GITHUB_RUN_NUMBER}; no dev build of ${GITHUB_SHA::7} was left to promote)."$'\n\n'"amvc is MIT licensed. It contains FFmpeg ${FFMPEG_VERSION} (LGPL 2.1 or later) and dav1d ${DAV1D_VERSION} (BSD 2-Clause), linked statically; license texts and source locations are in the APK under assets/licenses/ and in this repository."
+          gh release create "${GITHUB_REF_NAME}" "dist/${{ needs.build.outputs.name }}" "dist/${{ needs.build.outputs.name_v7a }}" \
+            --verify-tag --latest --title "amvc ${{ needs.build.outputs.version }}" --notes "$notes"
 
   # Update patches for apd (koedx/apkdelta docs/design.md "Release patches"): bsdiff from the older dev
   # builds to the new one, added to its release. Only the armeabi-v7a APK, which apd installs.
   patches:
-    needs: build
-    if: needs.build.outputs.dev_tag != ''
+    needs: publish
+    if: needs.publish.outputs.dev_tag != ''
     permissions:
       contents: write
     uses: koedx/apkdelta/.github/workflows/release-patches.yml@main
     with:
       asset: "amvc-*-armeabi-v7a.apk"
-      to: ${{ needs.build.outputs.dev_tag }}
+      to: ${{ needs.publish.outputs.dev_tag }}
       count: 4

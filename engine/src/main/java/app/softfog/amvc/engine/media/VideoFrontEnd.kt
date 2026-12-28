@@ -36,6 +36,8 @@ class VideoFrontEnd(
     private var current: Picture? = null
     private var lastFramePts = Long.MIN_VALUE
     private var skipUntilPts = Long.MIN_VALUE
+    /** The last [seek]'s target: a fallback before reaching it goes there again. */
+    private var seekTarget = Long.MIN_VALUE
     private var errorsBefore = 0L
 
     /** The downscale plan for the current picture. */
@@ -118,13 +120,14 @@ class VideoFrontEnd(
         errorsBefore += backend.decodeErrors
         backend.close()
         backend = software()
-        if (lastFramePts != Long.MIN_VALUE) {
+        if (seekTarget != Long.MIN_VALUE && lastFramePts < seekTarget) {
+            // It failed after a seek, before reaching the target: go to the same place, or
+            // software would decode everything from the start of the file.
+            backend.seek(seekTarget)
+            skipUntilPts = lastFramePts
+        } else if (lastFramePts != Long.MIN_VALUE) {
             backend.seek(lastFramePts)
             skipUntilPts = lastFramePts
-        } else if (skipUntilPts != Long.MIN_VALUE) {
-            // It failed after a seek, before its first picture: go to the same place, or
-            // software would decode everything from the start of the file.
-            backend.seek(skipUntilPts + 1)
         }
     }
 
@@ -142,12 +145,17 @@ class VideoFrontEnd(
         backend.scale(plan ?: error("no plan"), p.field, encoder)
     }
 
-    /** Continues from [us]: the next picture is the first at or after it. */
+    /**
+     * Continues at [us], from the key picture at or before it: the pictures in between come first,
+     * and the caller drops them (so it can show how far the decoder has caught up, and stop).
+     * Software skips those that no other picture needs.
+     */
     fun seek(us: Long) {
         pendingSecondField = null
         current = null
         backend.seek(us)
-        skipUntilPts = us - 1
+        seekTarget = us
+        skipUntilPts = Long.MIN_VALUE
         lastFramePts = Long.MIN_VALUE
     }
 

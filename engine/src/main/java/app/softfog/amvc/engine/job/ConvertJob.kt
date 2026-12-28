@@ -47,6 +47,7 @@ class ConvertJob(
     private var counters = JobCounters()
     private var lastCheckpointFrames = 0L
     private var lastProgressMs = Long.MIN_VALUE
+    private var catchUp: Double? = null
 
     /** Video decode errors already counted (damage or leading) by previous video inputs. */
     private var videoErrorsSeen = 0L
@@ -97,12 +98,23 @@ class ConvertJob(
 
         if (!videoEnded) {
             val v = video!!
+            if (cp?.decimator != null) {
+                catchUp = 0.0
+                progress(force = true)
+            }
+            var firstUs = Long.MIN_VALUE
             while (true) {
                 stopIfRequested()?.let { return it }
                 val pic = v.next()
                 if (pic == null) { videoEnded = true; break }
                 val resumed = cp?.decimator
-                if (resumed != null && !counting && pic.ptsUs <= resumed.lastPtsUs) continue   // decoded again
+                if (resumed != null && !counting && pic.ptsUs <= resumed.lastPtsUs) {   // decoded again
+                    if (firstUs == Long.MIN_VALUE) firstUs = pic.ptsUs
+                    catchUp = (pic.ptsUs - firstUs).toDouble() / maxOf(1L, resumed.lastPtsUs - firstUs)
+                    progress(force = false)
+                    continue
+                }
+                catchUp = null
                 if (pic.corrupt) {
                     if (!counting) continue        // before the first clean picture
                     counters = counters.copy(corruptPictures = counters.corruptPictures + 1)
@@ -283,6 +295,6 @@ class ConvertJob(
         val frames = muxer.videoFramesWritten
         val bytes = muxer.position
         val projected = if (frames > 0) bytes * maxOf(frames, totalFrames) / frames else totalFrames * settings.estimatedBytesPerFrame
-        onProgress(JobProgress(frames, totalFrames, bytes, projected, video?.hardwareDecoder ?: lastDecoder, snapshot()))
+        onProgress(JobProgress(frames, totalFrames, bytes, projected, video?.hardwareDecoder ?: lastDecoder, snapshot(), catchUp))
     }
 }

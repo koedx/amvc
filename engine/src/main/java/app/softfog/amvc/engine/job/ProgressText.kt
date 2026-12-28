@@ -12,7 +12,12 @@ object ProgressText {
         if (p.totalFrames > 0) (p.outputFrames * 100 / p.totalFrames).coerceIn(0, 100) else 0
 
     /** The notification: "42% · 3.7 fps · software (FFmpeg)". */
-    fun notification(p: JobProgress, fps: Double): String = "%d%% · %.1f fps · %s".format(percent(p), fps, decoder(p))
+    fun notification(p: JobProgress, fps: Double): String =
+        catchUp(p) ?: "%d%% · %.1f fps · %s".format(percent(p), fps, decoder(p))
+
+    /** After a resume: "Catching up 42% · continues at 67%"; null once the output continues. */
+    fun catchUp(p: JobProgress): String? =
+        p.catchUp?.let { "Catching up %d%% · continues at %d%%".format((it * 100).toLong().coerceIn(0, 100), percent(p)) }
 
     fun frames(p: JobProgress): String = "%d%% · %d of %d frames".format(percent(p), p.outputFrames, p.totalFrames)
 

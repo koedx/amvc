@@ -23,6 +23,13 @@ class ProgressTextTest {
         assertEquals("1.5 MB of about 3.0 MB · software (FFmpeg)", ProgressText.size(p(1, 2)))
     }
 
+    @Test fun catchingUp() {
+        val p = p(158, 375).copy(catchUp = 0.678)
+        assertEquals("Catching up 67% · continues at 42%", ProgressText.catchUp(p))
+        assertEquals(ProgressText.catchUp(p), ProgressText.notification(p, 3.71))
+        assertEquals(null, ProgressText.catchUp(p(158, 375)))
+    }
+
     @Test fun oddNumbers() {
         assertEquals("0% · 0.0 fps · software (FFmpeg)", ProgressText.notification(p(0, 0), 0.0))
         assertEquals("100% · 760 of 750 frames", ProgressText.frames(p(760, 750)))   // longer than probed

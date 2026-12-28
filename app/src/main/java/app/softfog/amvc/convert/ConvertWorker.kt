@@ -1,17 +1,16 @@
 package app.softfog.amvc.convert
 
-import android.app.Notification
 import android.content.Context
 import android.content.pm.ServiceInfo
 import android.net.Uri
 import android.os.Build
 import android.provider.DocumentsContract
 import android.util.Log
-import androidx.core.app.NotificationManagerCompat
 import androidx.work.ForegroundInfo
 import androidx.work.WorkInfo
 import androidx.work.Worker
 import androidx.work.WorkerParameters
+import app.softfog.amvc.convert.ConvertController.Buttons
 import app.softfog.amvc.data.AmvcDatabase
 import app.softfog.amvc.data.CheckpointColumns
 import app.softfog.amvc.data.ItemEntity
@@ -59,6 +58,7 @@ class ConvertWorker(context: Context, params: WorkerParameters) : Worker(context
         ConvertController.ensureChannel(applicationContext)
         item = save(item.copy(state = ItemState.RUNNING.name, reason = null, startedUtc = item.startedUtc ?: now()))
         ConvertController.setRunning(id)
+        ConvertController.clearStopped(applicationContext, id)
         return try {
             setForegroundAsync(foregroundInfo(item, "Starting")).get()
             convert(item, OutputProfile.ALL.firstOrNull { it.id == job.profileId } ?: OutputProfile.NATIVE,
@@ -145,7 +145,7 @@ class ConvertWorker(context: Context, params: WorkerParameters) : Worker(context
                 FdIo(pfd.fileDescriptor), { cp -> item = save(item.copy(checkpoint = CheckpointColumns.of(cp))) }, control,
             ) { p ->
                 val ms = (System.nanoTime() - wallStart) / 1_000_000
-                if (lastFrames >= 0 && ms > lastMs) {
+                if (p.catchUp == null && lastFrames >= 0 && ms > lastMs) {
                     val inst = (p.outputFrames - lastFrames) * 1000.0 / (ms - lastMs)
                     fpsSmoothed = if (fpsSmoothed == 0.0) inst else fpsSmoothed * 0.9 + inst * 0.1
                 }
@@ -154,9 +154,9 @@ class ConvertWorker(context: Context, params: WorkerParameters) : Worker(context
                 ConvertController.publish(LiveProgress(item.id, p, ms, fpsSmoothed))
                 if (ms - lastNotify >= 1000) {
                     lastNotify = ms
-                    show(notificationId(item.id)) {
+                    ConvertController.show(applicationContext, notificationId(item.id)) {
                         ConvertController.notification(applicationContext, item.id, item.sourceName,
-                            ProgressText.notification(p, fpsSmoothed), p.outputFrames, p.totalFrames, true)
+                            ProgressText.notification(p, fpsSmoothed), p.outputFrames, p.totalFrames, Buttons.RUNNING)
                     }
                 }
             }
@@ -173,8 +173,7 @@ class ConvertWorker(context: Context, params: WorkerParameters) : Worker(context
                     StopReason.TIME_LIMIT -> ItemState.PAUSED to "Android's 6-hour limit for background conversions: open amvc and Resume"
                     StopReason.UPDATE -> ItemState.PAUSED to "paused for an update"
                 }
-                save(item.copy(state = state.name, reason = why))
-                notifyEnd(item, why)
+                ConvertController.showStopped(applicationContext, save(item.copy(state = state.name, reason = why)), outcome.reason)
             }
             is JobOutcome.SetAside -> {
                 DocumentsContract.deleteDocument(resolver, partUri)
@@ -189,7 +188,7 @@ class ConvertWorker(context: Context, params: WorkerParameters) : Worker(context
                         append(": ${clock(outcome.convertedUs)} of ${clock(outcome.expectedUs)}, ${c.damageErrors} decode errors")
                     }
                 }
-                save(item.copy(
+                item = save(item.copy(
                     state = (if (outcome.warnings) ItemState.DONE_WITH_WARNINGS else ItemState.DONE).name,
                     reason = summary, outputUri = out.toString(), partUri = null, finishedUtc = now(),
                 ))
@@ -200,7 +199,7 @@ class ConvertWorker(context: Context, params: WorkerParameters) : Worker(context
                     wallMs = wallMs, outputFrames = outcome.result.videoFrames, outputBytes = outcome.result.bytes,
                     device = "${Build.MANUFACTURER} ${Build.MODEL} (${Build.HARDWARE})",
                 ))
-                notifyEnd(item, summary)
+                ConvertController.showStopped(applicationContext, item, null)
             }
         }
         return Result.success()
@@ -222,8 +221,8 @@ class ConvertWorker(context: Context, params: WorkerParameters) : Worker(context
     }
 
     private fun attention(item: ItemEntity, why: String) {
-        save(item.copy(state = ItemState.NEEDS_ATTENTION.name, reason = why))
-        notifyEnd(item, "needs attention: $why")
+        val set = save(item.copy(state = ItemState.NEEDS_ATTENTION.name, reason = why))
+        ConvertController.showStopped(applicationContext, set.copy(reason = "needs attention: $why"), null)
     }
 
     private fun save(item: ItemEntity): ItemEntity {
@@ -232,23 +231,8 @@ class ConvertWorker(context: Context, params: WorkerParameters) : Worker(context
         return item
     }
 
-    private fun notifyEnd(item: ItemEntity, text: String) = show(notificationId(item.id) + 1) {
-        ConvertController.notification(applicationContext, item.id, item.sourceName, text, 0, 0, false)
-    }
-
-    /** Shows a notification; whatever goes wrong with it, the job runs on without it. */
-    private fun show(id: Int, build: () -> Notification) {
-        try {
-            NotificationManagerCompat.from(applicationContext).notify(id, build())
-        } catch (e: SecurityException) {
-            Log.i(TAG, "notifications are not allowed: ${e.message}")
-        } catch (e: RuntimeException) {
-            Log.w(TAG, "notification failed", e)
-        }
-    }
-
     private fun foregroundInfo(item: ItemEntity, text: String): ForegroundInfo {
-        val n = ConvertController.notification(applicationContext, item.id, item.sourceName, text, 0, 0, true)
+        val n = ConvertController.notification(applicationContext, item.id, item.sourceName, text, 0, 0, Buttons.RUNNING)
         val type = if (Build.VERSION.SDK_INT >= 35) ServiceInfo.FOREGROUND_SERVICE_TYPE_MEDIA_PROCESSING
         else ServiceInfo.FOREGROUND_SERVICE_TYPE_DATA_SYNC
         return ForegroundInfo(notificationId(item.id), n, type)

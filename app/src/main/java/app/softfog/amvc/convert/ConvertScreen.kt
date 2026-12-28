@@ -135,6 +135,8 @@ private fun ItemCard(state: ConvertUiState, vm: ConvertViewModel, onDiscard: () 
                 val fpsSource = item.durationUs.takeIf { it > 0 }?.let { p.totalFrames * 1e6 / it } ?: 25.0
                 val remainingS = if (live.fps > 0) ((p.totalFrames - p.outputFrames).coerceAtLeast(0) / live.fps).toLong() else -1
                 Text(ProgressText.frames(p), style = MaterialTheme.typography.bodySmall)
+                // Video can only be decoded on from a key picture, so a resume first gets back to its place.
+                ProgressText.catchUp(p)?.let { Text(it, style = MaterialTheme.typography.bodySmall) }
                 Text("Elapsed ${ConvertWorker.clock(live.elapsedMs * 1000)} · remaining ${if (remainingS >= 0) ConvertWorker.clock(remainingS * 1_000_000) else "estimating…"}",
                     style = MaterialTheme.typography.bodySmall)
                 Text(ProgressText.speed(live.fps, fpsSource), style = MaterialTheme.typography.bodySmall)

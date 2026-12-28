@@ -109,6 +109,25 @@ android {
             excludes += listOf("lib/x86/**", "lib/x86_64/**")
         }
     }
+    testOptions {
+        unitTests {
+            isIncludeAndroidResources = true
+            all {
+                // ConvertTabTest: libamvc.so built for this computer, and files opened by number.
+                val host = System.getenv("AMVC_HOST_LIB")
+                it.inputs.property("hostLib", host ?: "").optional(true)
+                if (host != null) {
+                    it.inputs.dir("$host/lib")
+                    it.systemProperty("java.library.path", "$host/lib")
+                }
+                it.jvmArgs("--add-opens=java.base/java.io=ALL-UNNAMED")
+                it.maxHeapSize = "1500m"
+                // Where Robolectric gets its Android images, if Maven Central is out of reach.
+                System.getenv("AMVC_ROBOLECTRIC_REPO")?.let { url -> it.systemProperty("robolectric.dependency.repo.url", url) }
+                it.testLogging { events("passed", "skipped", "failed"); exceptionFormat = org.gradle.api.tasks.testing.logging.TestExceptionFormat.FULL }
+            }
+        }
+    }
     dependenciesInfo {
         includeInBundle = false
         includeInApk = false
@@ -162,4 +181,8 @@ dependencies {
     ksp(libs.androidx.room.compiler)
     implementation(libs.androidx.work.runtime)
     debugImplementation(libs.androidx.compose.ui.tooling)
+    testImplementation(libs.junit)
+    testImplementation(libs.robolectric)
+    testImplementation(libs.androidx.test.core)
+    testImplementation(libs.androidx.work.testing)
 }
