@@ -32,6 +32,7 @@ starts with its highlights; changes land in Unreleased with the commit that make
 - Converting into a folder that can't rename files (Termux's) no longer fails at the very end.
 
 ### Changed
+- SoftFog Core 0.10.0: updates from inside the app download only what really changed, about 0.5 MB instead of 9.9 MB (on armeabi-v7a devices).
 - Resuming gets back to its place faster with software decoding: pictures that no other picture needs are skipped on the way.
 - Every bench run reports its own memory peak, and the memory left at its end.
 - softfog core 0.9.0: the version line on the main screens shows the build number; after an update amvc tries to reopen by itself; updates can install without Android's confirmation when Shizuku is running (switch on the update card); an update installed over adb pauses a running conversion first.
