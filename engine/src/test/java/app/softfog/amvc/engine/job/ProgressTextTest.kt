@@ -24,10 +24,29 @@ class ProgressTextTest {
     }
 
     @Test fun catchingUp() {
-        val p = p(158, 375).copy(catchUp = 0.678)
+        val p = p(158, 375).copy(catchUp = CatchUp(6_780_000, 10_000_000))
         assertEquals("Catching up 67% · continues at 42%", ProgressText.catchUp(p))
         assertEquals(ProgressText.catchUp(p), ProgressText.notification(p, 3.71))
         assertEquals(null, ProgressText.catchUp(p(158, 375)))
+        assertEquals("Catching up 67% · about 0:35 left", ProgressText.catchUpLeft(p, "0:35"))
+        assertEquals("Catching up 67% · estimating…", ProgressText.catchUpLeft(p, null))
+        assertEquals(null, ProgressText.catchUpLeft(p(158, 375), "0:35"))
+    }
+
+    /** D07 on the tablet: 9 s of source to pass, the first picture after 2 s, then 0.15 s of it per second. */
+    @Test fun catchUpSpeedAndTimeLeft() {
+        val m = CatchUpMeter()
+        val total = 9_000_000L
+        m.update(0, CatchUp(0, total))
+        m.update(2000, CatchUp(40_000, total))
+        assertEquals(null, m.leftMs)
+        m.update(3000, CatchUp(190_000, total))
+        assertEquals("too early to say", null, m.speed)
+        m.update(12_000, CatchUp(1_540_000, total))
+        assertEquals(0.15, m.speed!!, 1e-9)
+        assertEquals(49_733.0, m.leftMs!!.toDouble(), 1.0)
+        m.update(61_733, CatchUp(9_000_000, total))
+        assertEquals(0L, m.leftMs)
     }
 
     @Test fun oddNumbers() {

@@ -17,7 +17,11 @@ object ProgressText {
 
     /** After a resume: "Catching up 42% · continues at 67%"; null once the output continues. */
     fun catchUp(p: JobProgress): String? =
-        p.catchUp?.let { "Catching up %d%% · continues at %d%%".format((it * 100).toLong().coerceIn(0, 100), percent(p)) }
+        p.catchUp?.let { "Catching up %d%% · continues at %d%%".format((it.fraction * 100).toLong(), percent(p)) }
+
+    /** The same for the card, which shows the position elsewhere: "Catching up 42% · about 0:35 left". */
+    fun catchUpLeft(p: JobProgress, left: String?): String? =
+        p.catchUp?.let { "Catching up %d%% · %s".format((it.fraction * 100).toLong(), left?.let { t -> "about $t left" } ?: "estimating…") }
 
     fun frames(p: JobProgress): String = "%d%% · %d of %d frames".format(percent(p), p.outputFrames, p.totalFrames)
 

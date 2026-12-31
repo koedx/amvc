@@ -47,7 +47,7 @@ class ConvertJob(
     private var counters = JobCounters()
     private var lastCheckpointFrames = 0L
     private var lastProgressMs = Long.MIN_VALUE
-    private var catchUp: Double? = null
+    private var catchUp: CatchUp? = null
 
     /** Video decode errors already counted (damage or leading) by previous video inputs. */
     private var videoErrorsSeen = 0L
@@ -99,7 +99,7 @@ class ConvertJob(
         if (!videoEnded) {
             val v = video!!
             if (cp?.decimator != null) {
-                catchUp = 0.0
+                catchUp = CatchUp(0, cp.decimator.lastPtsUs)
                 progress(force = true)
             }
             var firstUs = Long.MIN_VALUE
@@ -110,7 +110,7 @@ class ConvertJob(
                 val resumed = cp?.decimator
                 if (resumed != null && !counting && pic.ptsUs <= resumed.lastPtsUs) {   // decoded again
                     if (firstUs == Long.MIN_VALUE) firstUs = pic.ptsUs
-                    catchUp = (pic.ptsUs - firstUs).toDouble() / maxOf(1L, resumed.lastPtsUs - firstUs)
+                    catchUp = CatchUp(pic.ptsUs - firstUs, resumed.lastPtsUs - firstUs)
                     progress(force = false)
                     continue
                 }

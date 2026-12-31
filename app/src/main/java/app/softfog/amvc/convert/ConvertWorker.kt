@@ -19,6 +19,7 @@ import app.softfog.amvc.data.RunEntity
 import app.softfog.amvc.engine.amv.AmvParams
 import app.softfog.amvc.engine.amv.AmvResumeException
 import app.softfog.amvc.engine.geom.OutputProfile
+import app.softfog.amvc.engine.job.CatchUpMeter
 import app.softfog.amvc.engine.job.ConvertJob
 import app.softfog.amvc.engine.job.DamagePolicy
 import app.softfog.amvc.engine.job.DeviceInputs
@@ -117,6 +118,7 @@ class ConvertWorker(context: Context, params: WorkerParameters) : Worker(context
         val params = AmvParams(profile.frameWidth, profile.frameHeight, profile.fpsNum, profile.fpsDen)
         val wallStart = System.nanoTime()
         var fpsSmoothed = 0.0
+        val catchUp = CatchUpMeter()
         var lastFrames = -1L
         var lastMs = 0L
         var lastNotify = 0L
@@ -151,7 +153,11 @@ class ConvertWorker(context: Context, params: WorkerParameters) : Worker(context
                 }
                 lastFrames = p.outputFrames
                 lastMs = ms
-                ConvertController.publish(LiveProgress(item.id, p, ms, fpsSmoothed))
+                p.catchUp?.let { catchUp.update(ms, it) }
+                ConvertController.publish(
+                    if (p.catchUp == null) LiveProgress(item.id, p, ms, fpsSmoothed)
+                    else LiveProgress(item.id, p, ms, (catchUp.speed ?: 0.0) * profile.fpsNum / profile.fpsDen, catchUp.leftMs),
+                )
                 if (ms - lastNotify >= 1000) {
                     lastNotify = ms
                     ConvertController.show(applicationContext, notificationId(item.id)) {

@@ -136,10 +136,12 @@ private fun ItemCard(state: ConvertUiState, vm: ConvertViewModel, onDiscard: () 
                 val remainingS = if (live.fps > 0) ((p.totalFrames - p.outputFrames).coerceAtLeast(0) / live.fps).toLong() else -1
                 Text(ProgressText.frames(p), style = MaterialTheme.typography.bodySmall)
                 // Video can only be decoded on from a key picture, so a resume first gets back to its place.
-                ProgressText.catchUp(p)?.let { Text(it, style = MaterialTheme.typography.bodySmall) }
-                Text("Elapsed ${ConvertWorker.clock(live.elapsedMs * 1000)} · remaining ${if (remainingS >= 0) ConvertWorker.clock(remainingS * 1_000_000) else "estimating…"}",
+                val catchingUp = ProgressText.catchUpLeft(p, live.catchUpLeftMs?.let { ConvertWorker.clock(it * 1000) })
+                catchingUp?.let { Text(it, style = MaterialTheme.typography.bodySmall) }
+                val remaining = if (remainingS >= 0) ConvertWorker.clock(remainingS * 1_000_000) else "estimating…"
+                Text("Elapsed ${ConvertWorker.clock(live.elapsedMs * 1000)}" + if (catchingUp == null) " · remaining $remaining" else "",
                     style = MaterialTheme.typography.bodySmall)
-                Text(ProgressText.speed(live.fps, fpsSource), style = MaterialTheme.typography.bodySmall)
+                if (catchingUp == null || live.fps > 0) Text(ProgressText.speed(live.fps, fpsSource), style = MaterialTheme.typography.bodySmall)
                 Text(ProgressText.size(p), style = MaterialTheme.typography.bodySmall)
             }
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {

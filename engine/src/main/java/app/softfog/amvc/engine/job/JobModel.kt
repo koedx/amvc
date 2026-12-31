@@ -135,9 +135,14 @@ data class JobProgress(
     val projectedBytes: Long,
     val hardwareDecoder: String?,
     val counters: JobCounters,
-    /** After a resume, until the decoder is back where the output stopped: 0..1. Else null. */
-    val catchUp: Double? = null,
+    /** After a resume, until the decoder is back where the output stopped. Else null. */
+    val catchUp: CatchUp? = null,
 )
+
+/** The way from the key picture to the place where the output stopped, in source time. */
+data class CatchUp(val doneUs: Long, val totalUs: Long) {
+    val fraction: Double get() = if (totalUs > 0) (doneUs.toDouble() / totalUs).coerceIn(0.0, 1.0) else 1.0
+}
 
 sealed interface JobOutcome {
     /** The file is complete; [warnings]: damage errors, or the output ends over 1 s short. */

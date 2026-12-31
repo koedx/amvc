@@ -107,7 +107,7 @@ class ConvertJobTest {
         assertTrue(seen.size >= 3 && seen.all { it.catchUp != null && it.outputFrames == first.muxer.videoFrames })
         assertEquals(first.copy(counters = again.counters), again)
         assertTrue(run(emptySet(), again) is JobOutcome.Finished)
-        val shown = seen.mapNotNull { it.catchUp }
+        val shown = seen.mapNotNull { it.catchUp?.fraction }
         assertEquals(0.0, shown.first(), 0.0)
         assertEquals(1.0, shown.last(), 0.0)
         assertEquals(shown.sorted(), shown)

@@ -21,6 +21,7 @@ starts with its highlights; changes land in Unreleased with the commit that make
 - Bench plans can run whole conversions (`convert`), interrupt them with crashes and pauses, and compare the resumed files; the built-in plan `step6` does this with all test clips, `resume` with six in about 3 minutes.
 
 ### Fixed
+- While a resume catches up, the card shows its speed and the time left; it only said "estimating…".
 - Conversions from the Convert tab no longer stop after about a second with "UnknownFormatConversionException" (since build 52; bench plans were not affected).
 - An update started during a conversion pauses it as intended; it was always refused with "a conversion did not pause".
 - Resume starts at once after an interrupted attempt instead of waiting for Android's next retry; Pause and Cancel work then too.

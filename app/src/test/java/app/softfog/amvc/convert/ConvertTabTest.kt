@@ -188,7 +188,7 @@ class ConvertTabTest {
         val seen = mutableListOf<Double>()
         vm.resume()
         until("the output to go on") {
-            progress(id)?.let { p -> p.catchUp?.let(seen::add); p.catchUp == null } == true || state(id).finished
+            progress(id)?.let { p -> p.catchUp?.let { seen.add(it.fraction) }; p.catchUp == null } == true || state(id).finished
         }
         assertTrue("nothing shown while catching up", seen.isNotEmpty())
         finish(id)

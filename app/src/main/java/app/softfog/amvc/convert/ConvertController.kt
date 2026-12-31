@@ -31,8 +31,10 @@ data class LiveProgress(
     val progress: JobProgress,
     /** Wall time of this run, ms. */
     val elapsedMs: Long,
-    /** Output frames per second, smoothed. */
+    /** Output frames per second, smoothed; while catching up, what the way back passes per second. */
     val fps: Double,
+    /** While catching up: the estimated time until the output goes on, ms. */
+    val catchUpLeftMs: Long? = null,
 )
 
 /**
