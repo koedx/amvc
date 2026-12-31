@@ -58,11 +58,11 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
-import app.softfog.amvc.AppInfo
 import app.softfog.amvc.engine.bench.BenchMode
 import app.softfog.amvc.engine.bench.BenchResult
 import app.softfog.amvc.engine.geom.OutputProfile
 import app.softfog.amvc.engine.jni.NativeBuildInfo
+import app.softfog.core.about.VersionLabel
 import app.softfog.core.update.ui.UpdateBanner
 import app.softfog.core.util.SoftFogIcons
 import org.json.JSONObject
@@ -98,7 +98,7 @@ fun BenchScreen(onAbout: () -> Unit, bottomBar: @Composable () -> Unit = {}, vm:
                 title = {
                     Column {
                         Text("Decode benchmark")
-                        Text(AppInfo.HUD, style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                        VersionLabel(onOpenAbout = onAbout, style = MaterialTheme.typography.labelMedium)
                         native.fold(
                             onSuccess = {
                                 Text(it.summary, style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)

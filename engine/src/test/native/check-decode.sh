@@ -76,7 +76,11 @@ ff -f lavfi -i "testsrc2=size=319x241:rate=25:duration=0.6" -c:v mjpeg -pix_fmt 
 long="testsrc2=size=320x240:rate=25:duration=6"
 ff -f lavfi -i "$long" -c:v libx264 -bf 3 -g 40 -x264-params open-gop=1 "$media/r_h264.mp4"
 for e in ts mkv flv; do ff -i "$media/r_h264.mp4" -c copy "$media/r_h264.$e"; done
-ff -f lavfi -i "$long" -c:v libx265 -x265-params log-level=error:open-gop=1:keyint=40:min-keyint=40 "$media/r_hevc.ts"
+# With wavefronts a resumed HEVC stream is decoded by rows; found in the header (MKV) or the first packet (TS).
+for w in 1 0; do
+  ff -f lavfi -i "$long" -c:v libx265 -x265-params "log-level=error:open-gop=1:keyint=40:min-keyint=40:wpp=$w" "$media/r_hevc_wpp$w.ts"
+  ff -i "$media/r_hevc_wpp$w.ts" -c copy "$media/r_hevc_wpp$w.mkv"
+done
 ff -f lavfi -i "$long" -c:v mpeg2video -bf 2 -g 15 -b:v 2M "$media/r_mpeg2.mpg"
 ff -f lavfi -i "$long" -c:v mpeg4 -bf 2 -g 40 -vtag XVID "$media/r_xvid.avi"
 # Audio.
@@ -164,9 +168,10 @@ for abi in "${abis[@]}"; do
   check "HDR10 peak 1000 nits from the stream's own metadata" bash -c '! grep "^frame " <<< "$1" | grep -qv " peak 1000 "' _ "$o"
 
   banner "$abi: resuming"
-  for f in r_h264.mp4 r_h264.ts r_h264.mkv r_h264.flv r_hevc.ts r_mpeg2.mpg r_xvid.avi; do
+  for f in r_h264.mp4 r_h264.ts r_h264.mkv r_h264.flv r_hevc_wpp1.ts r_hevc_wpp1.mkv r_hevc_wpp0.ts r_hevc_wpp0.mkv r_mpeg2.mpg r_xvid.avi; do
     o="$(dc resume "$media/$f" 7 2>/dev/null || true)"
-    check "$f: $(tail -n1 <<< "$o")" grep -q ": 0 wrong, 0 not from a key packet;" <<< "$o"
+    case $f in r_hevc_wpp1.*) side="rows of a picture" ;; *) side="pictures" ;; esac
+    check "$f: $(tail -n1 <<< "$o")" grep -q ": 0 wrong, 0 not from a key packet;.*; $side side by side\$" <<< "$o"
   done
 
   banner "$abi: packets for hardware decoding"

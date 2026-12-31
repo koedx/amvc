@@ -15,6 +15,7 @@
 #include <libavutil/display.h>
 #include <libavutil/dovi_meta.h>
 #include <libavutil/downmix_info.h>
+#include <libavutil/intreadwrite.h>
 #include <libavutil/mastering_display_metadata.h>
 #include <libavutil/pixdesc.h>
 #include <libavutil/samplefmt.h>
@@ -312,6 +313,7 @@ struct AmvVideoReader {
     AVFormatContext *fmt;
     AVStream *st;
     int stream, mode, threads;
+    int thread_type;          // FF_THREAD_*: how the software decoder shares its work
     AVPacket *pkt, *out_pkt;
     AVBSFContext *bsf;
     int bsf_eof_sent, packet_pending, demux_eof, decoder_eof_sent, send_pending;
@@ -342,6 +344,101 @@ void amv_vr_close(AmvVideoReader **pr) {
     avformat_close_input(&r->fmt);
     av_free(r);
     *pr = NULL;
+}
+
+// ---- HEVC wavefronts: can one picture's rows be decoded side by side? --------------------------
+
+typedef struct { const uint8_t *p, *end; int bit, zeros; } Bits;
+
+static int bit(Bits *b) {
+    if (b->p >= b->end) return -1;
+    int v = (*b->p >> (7 - b->bit)) & 1;
+    if (++b->bit == 8) {
+        b->bit = 0;
+        b->zeros = *b->p ? 0 : b->zeros + 1;
+        b->p++;
+        if (b->zeros >= 2 && b->p < b->end && *b->p == 3) { b->p++; b->zeros = 0; }   // emulation prevention
+    }
+    return v;
+}
+
+static int skip_n(Bits *b, int n) {
+    while (n-- > 0) if (bit(b) < 0) return -1;
+    return 0;
+}
+
+static int skip_ue(Bits *b) {   // Exp-Golomb; se(v) has the same length
+    int n = 0, v;
+    while ((v = bit(b)) == 0) if (++n > 32) return -1;
+    return v < 0 ? -1 : skip_n(b, n);
+}
+
+// entropy_coding_sync_enabled_flag without tiles, the case FFmpeg decodes in parallel.
+static int pps_has_wavefronts(const uint8_t *nal, int size) {
+    if (size < 3) return 0;
+    Bits b = { nal + 2, nal + size, 0, 0 };
+    if (skip_ue(&b) || skip_ue(&b)) return 0;                    // pps and sps id
+    if (skip_n(&b, 1 + 1 + 3 + 1 + 1)) return 0;             // dependent slices .. cabac_init_present
+    if (skip_ue(&b) || skip_ue(&b) || skip_ue(&b)) return 0;     // reference counts, init_qp
+    if (skip_n(&b, 2)) return 0;                             // constrained intra, transform skip
+    int delta = bit(&b);                                         // cu_qp_delta_enabled
+    if (delta < 0 || (delta && skip_ue(&b))) return 0;
+    if (skip_ue(&b) || skip_ue(&b)) return 0;                    // chroma QP offsets
+    if (skip_n(&b, 4)) return 0;                             // slice offsets, weighted (bi)pred, bypass
+    int tiles = bit(&b), sync = bit(&b);
+    return tiles == 0 && sync == 1;
+}
+
+// True when every picture parameter set in [p] has wavefronts: a stream's header, or a packet
+// with start codes.
+static int has_wavefronts(const uint8_t *p, int size) {
+    enum { PPS = 34 };
+    if (!p || size < 5) return 0;
+    const uint8_t *end = p + size;
+    int found = 0;
+    if (p[0] == 1) {                                             // hvcC (MP4, Matroska)
+        if (end - p < 23) return 0;
+        int arrays = p[22];
+        for (p += 23; arrays > 0 && end - p >= 3; arrays--) {
+            int type = p[0] & 0x3f, count = AV_RB16(p + 1);
+            for (p += 3; count > 0 && end - p >= 2; count--) {
+                int len = AV_RB16(p);
+                if (end - (p += 2) < len) return 0;
+                if (type == PPS) { if (!pps_has_wavefronts(p, len)) return 0; found = 1; }
+                p += len;
+            }
+        }
+        return found;
+    }
+    while (end - p >= 5) {                                       // start codes (transport streams)
+        if (p[0] || p[1] || p[2] != 1) { p++; continue; }
+        const uint8_t *nal = p += 3, *q = p;
+        while (end - q >= 3 && (q[0] || q[1] || q[2] > 1)) q++;
+        if (end - q < 3) q = end;
+        if (((nal[0] >> 1) & 0x3f) == PPS) { if (!pps_has_wavefronts(nal, (int)(q - nal))) return 0; found = 1; }
+        p = q;
+    }
+    return found;
+}
+
+// (Re)opens the software decoder; r->dec stays as it was when that fails.
+static int open_decoder(AmvVideoReader *r, int thread_type) {
+    const AVCodec *codec = avcodec_find_decoder(r->st->codecpar->codec_id);
+    if (!codec) return AVERROR_DECODER_NOT_FOUND;
+    AVCodecContext *dec = avcodec_alloc_context3(codec);
+    if (!dec) return AVERROR(ENOMEM);
+    int ret = avcodec_parameters_to_context(dec, r->st->codecpar);
+    if (ret >= 0) {
+        dec->pkt_timebase = r->st->time_base;
+        dec->thread_count = r->threads;
+        dec->thread_type = thread_type;
+        ret = avcodec_open2(dec, codec, NULL);
+    }
+    if (ret < 0) { avcodec_free_context(&dec); return ret; }
+    avcodec_free_context(&r->dec);
+    r->dec = dec;
+    r->thread_type = thread_type;
+    return 0;
 }
 
 int amv_vr_open(AmvVideoReader **pr, int fd, const char *path, int stream, int mode, int threads) {
@@ -375,16 +472,8 @@ int amv_vr_open(AmvVideoReader **pr, int fd, const char *path, int stream, int m
             if ((ret = av_bsf_init(r->bsf)) < 0) goto fail;
         }
     } else {
-        const AVCodec *codec = avcodec_find_decoder(par->codec_id);
-        if (!codec) { ret = AVERROR_DECODER_NOT_FOUND; goto fail; }
-        r->dec = avcodec_alloc_context3(codec);
-        if (!r->dec) { ret = AVERROR(ENOMEM); goto fail; }
-        if ((ret = avcodec_parameters_to_context(r->dec, par)) < 0) goto fail;
-        r->dec->pkt_timebase = r->st->time_base;
         r->threads = threads > 0 ? threads : av_cpu_count();
-        r->dec->thread_count = r->threads;
-        r->dec->thread_type = FF_THREAD_FRAME | FF_THREAD_SLICE;
-        if ((ret = avcodec_open2(r->dec, codec, NULL)) < 0) goto fail;
+        if ((ret = open_decoder(r, FF_THREAD_FRAME | FF_THREAD_SLICE)) < 0) goto fail;
     }
     *pr = r;
     return 0;
@@ -642,7 +731,12 @@ static int seek_to_key(AmvVideoReader *r, int64_t us) {
             break;
         }
     }
-    if (r->dec) avcodec_flush_buffers(r->dec);
+    if (r->dec && r->thread_type == FF_THREAD_SLICE) {
+        // Without frame threads, FFmpeg 9.1's HEVC decoder keeps finished pictures through a flush
+        // (after the end of the file, or several at once) and would return them first.
+        int ret = open_decoder(r, FF_THREAD_SLICE);
+        if (ret < 0) return ret;
+    } else if (r->dec) avcodec_flush_buffers(r->dec);
     if (r->bsf) av_bsf_flush(r->bsf);
     av_packet_unref(r->pkt);
     av_packet_unref(r->out_pkt);
@@ -657,8 +751,21 @@ static int seek_to_key(AmvVideoReader *r, int64_t us) {
 int amv_vr_seek(AmvVideoReader *r, int64_t us) {
     int ret = seek_to_key(r, us);
     if (ret < 0) return ret;
+    // The pictures that remain on the way back need each other, so the cores can't take one each;
+    // with wavefronts they share every picture instead. It stays so for the rest of the run:
+    // changing back would lose the pictures the next ones refer to.
     r->target_us = us;
     r->key_us = r->have_held && r->held->pts != AV_NOPTS_VALUE ? to_us(r->held->pts, r->st->time_base) : AV_NOPTS_VALUE;
+    const AVCodecParameters *par = r->st->codecpar;
+    if (r->dec && par->codec_id == AV_CODEC_ID_HEVC && r->threads > 1 && r->thread_type != FF_THREAD_SLICE) {
+        // Transport streams have no header; the parameter sets come with the key picture, which
+        // the seek holds, except where it went to the start of the file.
+        if (!par->extradata_size && !r->have_held)
+            r->have_held = read_stream_packet(r->fmt, r->stream, r->held, &r->errors) == 0;
+        const uint8_t *sets = par->extradata_size ? par->extradata : r->have_held ? r->held->data : NULL;
+        if (has_wavefronts(sets, par->extradata_size ? par->extradata_size : r->held->size) &&
+            (ret = open_decoder(r, FF_THREAD_SLICE)) < 0) return ret;
+    }
     r->errors_at_seek = r->errors;
     // Half a second of margin: a picture's own time can differ a little from its packet's.
     r->catch_up_us = us - AV_TIME_BASE / 2;
@@ -666,6 +773,7 @@ int amv_vr_seek(AmvVideoReader *r, int64_t us) {
 }
 
 int64_t amv_vr_errors(const AmvVideoReader *r) { return r->errors; }
+int amv_vr_shares_pictures(const AmvVideoReader *r) { return r->dec && r->thread_type == FF_THREAD_SLICE; }
 int amv_vr_threads(const AmvVideoReader *r) { return r->dec ? r->threads : 0; }
 
 // ---- Downmix --------------------------------------------------------------------------------

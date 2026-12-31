@@ -26,6 +26,7 @@ import app.softfog.amvc.engine.job.DeviceInputs
 import app.softfog.amvc.engine.job.JobControl
 import app.softfog.amvc.engine.job.JobOutcome
 import app.softfog.amvc.engine.job.JobSettings
+import app.softfog.amvc.engine.job.NoteText
 import app.softfog.amvc.engine.job.ProgressText
 import app.softfog.amvc.engine.job.SourceFingerprint
 import app.softfog.amvc.engine.job.StopReason
@@ -61,7 +62,7 @@ class ConvertWorker(context: Context, params: WorkerParameters) : Worker(context
         ConvertController.setRunning(id)
         ConvertController.clearStopped(applicationContext, id)
         return try {
-            setForegroundAsync(foregroundInfo(item, "Starting")).get()
+            setForegroundAsync(foregroundInfo(item)).get()
             convert(item, OutputProfile.ALL.firstOrNull { it.id == job.profileId } ?: OutputProfile.NATIVE,
                 DamagePolicy.valueOf(job.damagePolicy), Uri.parse(job.outputTreeUri), job.conflictPolicy)
         } catch (e: AmvResumeException) {
@@ -154,15 +155,14 @@ class ConvertWorker(context: Context, params: WorkerParameters) : Worker(context
                 lastFrames = p.outputFrames
                 lastMs = ms
                 p.catchUp?.let { catchUp.update(ms, it) }
-                ConvertController.publish(
-                    if (p.catchUp == null) LiveProgress(item.id, p, ms, fpsSmoothed)
-                    else LiveProgress(item.id, p, ms, (catchUp.speed ?: 0.0) * profile.fpsNum / profile.fpsDen, catchUp.leftMs),
-                )
+                val live = if (p.catchUp == null) LiveProgress(item.id, p, ms, fpsSmoothed)
+                    else LiveProgress(item.id, p, ms, (catchUp.speed ?: 0.0) * profile.fpsNum / profile.fpsDen, catchUp.leftMs)
+                ConvertController.publish(live)
                 if (ms - lastNotify >= 1000) {
                     lastNotify = ms
                     ConvertController.show(applicationContext, notificationId(item.id)) {
                         ConvertController.notification(applicationContext, item.id, item.sourceName,
-                            ProgressText.notification(p, fpsSmoothed), p.outputFrames, p.totalFrames, Buttons.RUNNING)
+                            ProgressText.note(p, live.fps, live.leftMs?.let { clock(it * 1000) }), p.outputFrames, p.totalFrames, Buttons.RUNNING)
                     }
                 }
             }
@@ -228,7 +228,7 @@ class ConvertWorker(context: Context, params: WorkerParameters) : Worker(context
 
     private fun attention(item: ItemEntity, why: String) {
         val set = save(item.copy(state = ItemState.NEEDS_ATTENTION.name, reason = why))
-        ConvertController.showStopped(applicationContext, set.copy(reason = "needs attention: $why"), null)
+        ConvertController.showStopped(applicationContext, set, null)
     }
 
     private fun save(item: ItemEntity): ItemEntity {
@@ -237,8 +237,8 @@ class ConvertWorker(context: Context, params: WorkerParameters) : Worker(context
         return item
     }
 
-    private fun foregroundInfo(item: ItemEntity, text: String): ForegroundInfo {
-        val n = ConvertController.notification(applicationContext, item.id, item.sourceName, text, 0, 0, Buttons.RUNNING)
+    private fun foregroundInfo(item: ItemEntity): ForegroundInfo {
+        val n = ConvertController.notification(applicationContext, item.id, item.sourceName, NoteText("Starting"), 0, 0, Buttons.RUNNING)
         val type = if (Build.VERSION.SDK_INT >= 35) ServiceInfo.FOREGROUND_SERVICE_TYPE_MEDIA_PROCESSING
         else ServiceInfo.FOREGROUND_SERVICE_TYPE_DATA_SYNC
         return ForegroundInfo(notificationId(item.id), n, type)

@@ -220,8 +220,9 @@ static int cmd_resume(const char *file, int step) {
         ret = amv_vr_next_packet(k, pkt, cap_pkt, &size, &pts, &flags);
         if (ret < 0 || !(flags & AMV_FRAME_KEY) || pts > us) bad_key++;
     }
-    printf("resume %d pictures, %d seeks: %d wrong, %d not from a key packet; %.1f pictures decoded before the target\n",
-           n, seeks, bad, bad_key, seeks ? (double)extra / seeks : 0.0);
+    printf("resume %d pictures, %d seeks: %d wrong, %d not from a key packet; %.1f pictures decoded before the target; %s\n",
+           n, seeks, bad, bad_key, seeks ? (double)extra / seeks : 0.0,
+           amv_vr_shares_pictures(r) ? "rows of a picture side by side" : "pictures side by side");
     free(pkt);
     free(all);
     amv_vr_close(&r);

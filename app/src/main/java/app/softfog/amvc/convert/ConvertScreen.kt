@@ -42,11 +42,11 @@ import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
-import app.softfog.amvc.AppInfo
 import app.softfog.amvc.bench.OverflowMenu
 import app.softfog.amvc.data.ItemState
 import app.softfog.amvc.engine.job.DamagePolicy
 import app.softfog.amvc.engine.job.ProgressText
+import app.softfog.core.about.VersionLabel
 import app.softfog.core.update.ui.UpdateBanner
 
 /** The v0.1 job screen (spec/07-ui.md, Convert tab). */
@@ -76,7 +76,7 @@ fun ConvertScreen(onAbout: () -> Unit, bottomBar: @Composable () -> Unit = {}, v
                 title = {
                     Column {
                         Text("Convert")
-                        Text(AppInfo.HUD, style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                        VersionLabel(onOpenAbout = onAbout, style = MaterialTheme.typography.labelMedium)
                     }
                 },
                 actions = { OverflowMenu(onAbout) },
@@ -133,13 +133,12 @@ private fun ItemCard(state: ConvertUiState, vm: ConvertViewModel, onDiscard: () 
                 val frac = if (p.totalFrames > 0) (p.outputFrames.toFloat() / p.totalFrames).coerceIn(0f, 1f) else 0f
                 LinearProgressIndicator(progress = { frac }, modifier = Modifier.fillMaxWidth())
                 val fpsSource = item.durationUs.takeIf { it > 0 }?.let { p.totalFrames * 1e6 / it } ?: 25.0
-                val remainingS = if (live.fps > 0) ((p.totalFrames - p.outputFrames).coerceAtLeast(0) / live.fps).toLong() else -1
+                val left = live.leftMs?.let { ConvertWorker.clock(it * 1000) }
                 Text(ProgressText.frames(p), style = MaterialTheme.typography.bodySmall)
                 // Video can only be decoded on from a key picture, so a resume first gets back to its place.
-                val catchingUp = ProgressText.catchUpLeft(p, live.catchUpLeftMs?.let { ConvertWorker.clock(it * 1000) })
+                val catchingUp = ProgressText.catchUpLeft(p, left)
                 catchingUp?.let { Text(it, style = MaterialTheme.typography.bodySmall) }
-                val remaining = if (remainingS >= 0) ConvertWorker.clock(remainingS * 1_000_000) else "estimating…"
-                Text("Elapsed ${ConvertWorker.clock(live.elapsedMs * 1000)}" + if (catchingUp == null) " · remaining $remaining" else "",
+                Text("Elapsed ${ConvertWorker.clock(live.elapsedMs * 1000)}" + if (catchingUp == null) " · remaining ${left ?: "estimating…"}" else "",
                     style = MaterialTheme.typography.bodySmall)
                 if (catchingUp == null || live.fps > 0) Text(ProgressText.speed(live.fps, fpsSource), style = MaterialTheme.typography.bodySmall)
                 Text(ProgressText.size(p), style = MaterialTheme.typography.bodySmall)

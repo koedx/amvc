@@ -1,6 +1,13 @@
 package app.softfog.amvc.engine.job
 
 /**
+ * What a conversion's notification says. Android cuts each line at the screen's edge and shows only
+ * the title and one line until it is expanded, so the title has what matters most and [details]
+ * (expanded only, one line each) nothing that must be seen.
+ */
+data class NoteText(val title: String, val details: List<String> = emptyList())
+
+/**
  * The progress lines of the notification and the Convert card. Plain functions, so the JVM tests
  * run every one of them: a mistake in a format string only shows when the line is made.
  */
@@ -11,15 +18,15 @@ object ProgressText {
     fun percent(p: JobProgress): Long =
         if (p.totalFrames > 0) (p.outputFrames * 100 / p.totalFrames).coerceIn(0, 100) else 0
 
-    /** The notification: "42% · 3.7 fps · software (FFmpeg)". */
-    fun notification(p: JobProgress, fps: Double): String =
-        catchUp(p) ?: "%d%% · %.1f fps · %s".format(percent(p), fps, decoder(p))
+    /** "42% · 2:10 left", after a resume "Catching up 42% · 0:35 left"; [left] is null while it can't be told. */
+    fun note(p: JobProgress, fps: Double, left: String?): NoteText {
+        val speed = if (fps > 0) "%.1f fps · %s".format(fps, decoder(p)) else decoder(p)
+        val time = left?.let { " · $it left" }.orEmpty()
+        val back = p.catchUp ?: return NoteText("%d%%".format(percent(p)) + time, listOf(speed))
+        return NoteText("Catching up %d%%".format((back.fraction * 100).toLong()) + time, listOf("Conversion goes on at %d%%".format(percent(p)), speed))
+    }
 
-    /** After a resume: "Catching up 42% · continues at 67%"; null once the output continues. */
-    fun catchUp(p: JobProgress): String? =
-        p.catchUp?.let { "Catching up %d%% · continues at %d%%".format((it.fraction * 100).toLong(), percent(p)) }
-
-    /** The same for the card, which shows the position elsewhere: "Catching up 42% · about 0:35 left". */
+    /** After a resume, for the card: "Catching up 42% · about 0:35 left"; null once the output continues. */
     fun catchUpLeft(p: JobProgress, left: String?): String? =
         p.catchUp?.let { "Catching up %d%% · %s".format((it.fraction * 100).toLong(), left?.let { t -> "about $t left" } ?: "estimating…") }
 

@@ -141,7 +141,8 @@ class ConvertTabTest {
 
     private fun running(id: Long): Notification? = notes.getNotification(ConvertWorker.notificationId(id))
     private fun after(id: Long): Notification? = notes.getNotification(ConvertWorker.notificationId(id) + 1)
-    private fun Notification.text() = extras.getCharSequence(Notification.EXTRA_TEXT).toString()
+    private fun Notification.title() = extras.getCharSequence(Notification.EXTRA_TITLE).toString()
+    private fun Notification.lines() = extras.getCharSequence(Notification.EXTRA_BIG_TEXT).toString().lines()
     private fun Notification.buttons() = actions.orEmpty().map { it.title.toString() }
     private fun Notification.press(button: String) = actions.first { it.title == button }.actionIntent.send()
 
@@ -163,8 +164,11 @@ class ConvertTabTest {
     fun wholeConversion() {
         val id = startFromTab()
         lateinit var note: Notification
-        until("a progress notification") { running(id)?.takeIf { "fps" in it.text() }?.also { note = it } != null }
-        assertTrue(note.text(), note.text().matches(Regex("""\d+% · [\d.]+ fps · software \(FFmpeg\)""")))
+        until("a progress notification") { running(id)?.takeIf { "left" in it.title() }?.also { note = it } != null }
+        assertTrue(note.title(), note.title().matches(Regex("""\d+% · \d+:\d\d left""")))
+        assertEquals("clip.mkv", note.extras.getCharSequence(Notification.EXTRA_TEXT).toString())
+        assertEquals("clip.mkv", note.lines()[0])
+        assertTrue(note.lines()[1], note.lines()[1].matches(Regex("""[\d.]+ fps · software \(FFmpeg\)""")))
         assertEquals(listOf("Pause", "Cancel"), note.buttons())
         finish(id)
         checkOutput()
@@ -231,7 +235,7 @@ class ConvertTabTest {
         running(id)!!.press("Pause")
         stopped(id, ItemState.PAUSED)
         until("the paused notification") { after(id) != null }
-        assertEquals("paused", after(id)!!.text())
+        assertEquals("Paused", after(id)!!.title())
         assertEquals(listOf("Resume", "Cancel"), after(id)!!.buttons())
         after(id)!!.press("Resume")
         reach(id, 200)
@@ -241,7 +245,7 @@ class ConvertTabTest {
         stopped(id, ItemState.PAUSED)
         until("the paused notification") { after(id) != null }
         after(id)!!.press("Cancel")
-        until("cancelled") { state(id) == ItemState.CANCELLED && after(id)?.text() == ConvertController.CANCELLED }
+        until("cancelled") { state(id) == ItemState.CANCELLED && after(id)?.title() == "Cancelled" }
         assertEquals(emptyList<String>(), after(id)!!.buttons())
         until("cancelled on the tab") { vm.state.value.item?.itemState == ItemState.CANCELLED }
         vm.discard()

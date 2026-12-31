@@ -84,6 +84,8 @@ int amv_vr_planes(const AmvVideoReader *r, const uint8_t *planes[4], const int *
 // Continues from a key frame shown at or before us, in any container; the caller drops pictures
 // before its target.
 int amv_vr_seek(AmvVideoReader *r, int64_t us);
+// After a seek: whether the threads decode one picture together (HEVC with wavefronts), not one each.
+int amv_vr_shares_pictures(const AmvVideoReader *r);
 
 // Decode errors so far (failed packets, corrupt pictures, demux errors).
 int64_t amv_vr_errors(const AmvVideoReader *r);

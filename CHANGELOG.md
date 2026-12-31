@@ -33,6 +33,10 @@ starts with its highlights; changes land in Unreleased with the commit that make
 - Converting into a folder that can't rename files (Termux's) no longer fails at the very end.
 
 ### Changed
+- The conversion's notification no longer cuts off what matters: state, percent and time left are its title, the file name follows, and speed and decoder show when it is expanded.
+- Tap the version at the top of a tab to open About (⋮ → About stays).
+- Resuming an HEVC file whose pictures can be decoded in rows (x265 writes them so by default) gets back to its place faster.
+- SoftFog Core 0.12.0: an update no longer ends as "cancelled" when Shizuku is slow to answer, and says why Android asks after all; the full changelog opens as one line per release.
 - SoftFog Core 0.10.0: updates from inside the app download only what really changed, about 0.5 MB instead of 9.9 MB (on armeabi-v7a devices).
 - Resuming gets back to its place faster with software decoding: pictures that no other picture needs are skipped on the way.
 - Every bench run reports its own memory peak, and the memory left at its end.

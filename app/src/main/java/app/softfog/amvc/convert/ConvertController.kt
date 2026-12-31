@@ -20,6 +20,7 @@ import app.softfog.amvc.data.AmvcDatabase
 import app.softfog.amvc.data.ItemEntity
 import app.softfog.amvc.data.ItemState
 import app.softfog.amvc.engine.job.JobProgress
+import app.softfog.amvc.engine.job.NoteText
 import app.softfog.amvc.engine.job.StopReason
 import java.util.concurrent.ConcurrentHashMap
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -35,7 +36,15 @@ data class LiveProgress(
     val fps: Double,
     /** While catching up: the estimated time until the output goes on, ms. */
     val catchUpLeftMs: Long? = null,
-)
+) {
+    /** The estimated time until the end, or until the output goes on; null while it can't be told. */
+    val leftMs: Long?
+        get() = when {
+            progress.catchUp != null -> catchUpLeftMs
+            fps > 0 -> ((progress.totalFrames - progress.outputFrames).coerceAtLeast(0) * 1000 / fps).toLong()
+            else -> null
+        }
+}
 
 /**
  * Starts conversions as unique WorkManager work per item, carries Pause and Cancel requests to the
@@ -115,7 +124,20 @@ object ConvertController {
      */
     fun showStopped(context: Context, item: ItemEntity, reason: StopReason?) {
         val buttons = if (reason == StopReason.PAUSE || reason == StopReason.STORAGE_FULL) Buttons.PAUSED else Buttons.NONE
-        show(context, stoppedId(item.id)) { notification(context, item.id, item.sourceName, item.reason.orEmpty(), 0, 0, buttons) }
+        show(context, stoppedId(item.id)) { notification(context, item.id, item.sourceName, stoppedText(item, reason), 0, 0, buttons) }
+    }
+
+    private fun stoppedText(item: ItemEntity, reason: StopReason?): NoteText = when (item.itemState) {
+        ItemState.PAUSED -> when (reason) {
+            StopReason.STORAGE_FULL -> NoteText("Paused: storage full", listOf("Free some space, then Resume"))
+            StopReason.TIME_LIMIT -> NoteText("Paused by Android", listOf("Its 6-hour limit for background work is reached.", "Open amvc and tap Resume."))
+            StopReason.UPDATE -> NoteText("Paused for an update")
+            else -> NoteText("Paused")
+        }
+        ItemState.CANCELLED -> NoteText("Cancelled", listOf("Open amvc to resume or discard it"))
+        ItemState.DONE -> NoteText("Done")
+        ItemState.DONE_WITH_WARNINGS -> NoteText("Done with warnings", listOfNotNull(item.reason?.removePrefix("done with warnings: ")))
+        else -> NoteText("Needs attention", listOfNotNull(item.reason))
     }
 
     /** Removes the notification of [showStopped]: the item runs again, or is gone. */
@@ -151,11 +173,15 @@ object ConvertController {
     enum class Buttons { RUNNING, PAUSED, NONE }
 
     /** One item's notification; the ongoing one ([Buttons.RUNNING]) also has the progress bar. */
-    fun notification(context: Context, itemId: Long, title: String, text: String, done: Long, total: Long, buttons: Buttons): Notification =
+    fun notification(context: Context, itemId: Long, name: String, text: NoteText, done: Long, total: Long, buttons: Buttons): Notification =
         NotificationCompat.Builder(context, CHANNEL)
             .setSmallIcon(R.drawable.ic_launcher_foreground)
-            .setContentTitle(title)
-            .setContentText(text)
+            .setContentTitle(text.title)
+            .setContentText(name)
+            // Without a progress bar Android 10 joins these lines in the collapsed view and cuts them
+            // at the edge, so there the name, which may be cut, comes last. With one it shows only the title.
+            .setStyle(NotificationCompat.BigTextStyle().bigText(
+                (if (buttons == Buttons.RUNNING) listOf(name) + text.details else text.details + name).joinToString("\n")))
             .setOnlyAlertOnce(true)
             .setOngoing(buttons == Buttons.RUNNING)
             .setContentIntent(
